@@ -22,6 +22,67 @@ namespace APX.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("APX.Domain.Admin.AdminSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<DateTimeOffset?>("LastSeenAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("user_agent");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminUserId")
+                        .HasDatabaseName("ix_admin_sessions_admin_user");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_admin_sessions_expires");
+
+                    b.HasIndex("RevokedAt")
+                        .HasDatabaseName("ix_admin_sessions_revoked");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_admin_sessions_token_hash");
+
+                    b.ToTable("admin_sessions", (string)null);
+                });
+
             modelBuilder.Entity("APX.Domain.Admin.AdminUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -150,6 +211,88 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_audit_log_entity");
 
                     b.ToTable("audit_log", (string)null);
+                });
+
+            modelBuilder.Entity("APX.Domain.Admin.OtpChallenge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AdminUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("admin_user_id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("destination");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<DateTimeOffset?>("LockedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("locked_at");
+
+                    b.Property<int>("MaxAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_attempts");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("user_agent");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdminUserId")
+                        .HasDatabaseName("ix_otp_challenges_admin_user");
+
+                    b.HasIndex("ConsumedAt")
+                        .HasDatabaseName("ix_otp_challenges_consumed");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_otp_challenges_expires");
+
+                    b.ToTable("otp_challenges", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_otp_attempts", "attempts >= 0 AND max_attempts > 0 AND attempts <= max_attempts");
+
+                            t.HasCheckConstraint("ck_otp_channel", "channel = 'email'");
+                        });
                 });
 
             modelBuilder.Entity("APX.Domain.Admin.Role", b =>
@@ -837,6 +980,17 @@ namespace APX.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("APX.Domain.Admin.AdminSession", b =>
+                {
+                    b.HasOne("APX.Domain.Admin.AdminUser", "AdminUser")
+                        .WithMany("Sessions")
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AdminUser");
+                });
+
             modelBuilder.Entity("APX.Domain.Admin.AdminUserRole", b =>
                 {
                     b.HasOne("APX.Domain.Admin.AdminUser", "AdminUser")
@@ -862,6 +1016,17 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .WithMany("AuditEntries")
                         .HasForeignKey("AdminUserId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AdminUser");
+                });
+
+            modelBuilder.Entity("APX.Domain.Admin.OtpChallenge", b =>
+                {
+                    b.HasOne("APX.Domain.Admin.AdminUser", "AdminUser")
+                        .WithMany("OtpChallenges")
+                        .HasForeignKey("AdminUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("AdminUser");
                 });
@@ -1008,6 +1173,10 @@ namespace APX.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("APX.Domain.Admin.AdminUser", b =>
                 {
                     b.Navigation("AuditEntries");
+
+                    b.Navigation("OtpChallenges");
+
+                    b.Navigation("Sessions");
 
                     b.Navigation("UserRoles");
                 });
