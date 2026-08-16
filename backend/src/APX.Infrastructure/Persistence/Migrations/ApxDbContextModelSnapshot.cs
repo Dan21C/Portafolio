@@ -394,6 +394,12 @@ namespace APX.Infrastructure.Persistence.Migrations
                     b.HasIndex("CategoryId", "SortOrder")
                         .HasDatabaseName("ix_solutions_category_order");
 
+                    b.HasIndex("Featured", "SortOrder")
+                        .HasDatabaseName("ix_solutions_featured_order");
+
+                    b.HasIndex("Status", "SortOrder")
+                        .HasDatabaseName("ix_solutions_status_order");
+
                     b.ToTable("solutions", null, t =>
                         {
                             t.HasCheckConstraint("ck_solutions_currency", "currency IS NULL OR length(currency) = 3");
