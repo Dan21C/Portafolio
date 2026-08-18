@@ -22,6 +22,8 @@ namespace APX.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("project_request_number_seq");
+
             modelBuilder.Entity("APX.Domain.Admin.AdminSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -859,20 +861,23 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("approximate_date");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("archived_at");
+
                     b.Property<int?>("Attendees")
                         .HasColumnType("integer")
                         .HasColumnName("attendees");
 
                     b.Property<string>("City")
                         .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
                         .HasColumnName("city");
 
                     b.Property<string>("Company")
-                        .IsRequired()
-                        .HasMaxLength(180)
-                        .HasColumnType("character varying(180)")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
                         .HasColumnName("company");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -885,33 +890,55 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(320)")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("LastContactedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_contacted_at");
+
+                    b.Property<DateTimeOffset?>("LostAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("lost_at");
+
                     b.Property<string>("Message")
-                        .HasColumnType("text")
+                        .HasMaxLength(3000)
+                        .HasColumnType("character varying(3000)")
                         .HasColumnName("message");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(180)
-                        .HasColumnType("character varying(180)")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
                         .HasColumnName("name");
 
                     b.Property<string>("Phone")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
                         .HasColumnName("phone");
 
-                    b.Property<string>("ProjectType")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)")
-                        .HasColumnName("project_type");
+                    b.Property<DateTimeOffset>("PrivacyAcceptedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("privacy_accepted_at");
 
-                    b.Property<string>("Source")
+                    b.Property<string>("PrivacyPolicyUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("privacy_policy_url");
+
+                    b.Property<string>("PrivacyPolicyVersion")
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
-                        .HasColumnName("source");
+                        .HasColumnName("privacy_policy_version");
+
+                    b.Property<DateTimeOffset?>("QualifiedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("qualified_at");
+
+                    b.Property<string>("RequestNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("request_number");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -923,14 +950,34 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset?>("WonAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("won_at");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Status")
-                        .HasDatabaseName("ix_project_requests_status");
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_project_requests_created_at");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("ix_project_requests_email");
+
+                    b.HasIndex("RequestNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_project_requests_request_number");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_project_requests_status_created_at");
 
                     b.ToTable("project_requests", null, t =>
                         {
-                            t.HasCheckConstraint("ck_project_requests_attendees", "attendees IS NULL OR attendees >= 0");
+                            t.HasCheckConstraint("ck_project_requests_attendees", "attendees IS NULL OR attendees > 0");
                         });
                 });
 
@@ -941,43 +988,86 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<DateTimeOffset>("AddedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("added_at");
-
-                    b.Property<string>("Notes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("notes");
+                    b.Property<string>("CategoryName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("category_name");
 
                     b.Property<Guid>("ProjectRequestId")
                         .HasColumnType("uuid")
                         .HasColumnName("project_request_id");
 
-                    b.Property<int>("Quantity")
-                        .HasColumnType("integer")
-                        .HasColumnName("quantity");
+                    b.Property<string>("SolutionDescription")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("solution_description");
 
                     b.Property<Guid>("SolutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("solution_id");
 
-                    b.Property<string>("SolutionNameSnapshot")
+                    b.Property<string>("SolutionName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
-                        .HasColumnName("solution_name_snapshot");
+                        .HasColumnName("solution_name");
+
+                    b.Property<string>("SolutionSlug")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)")
+                        .HasColumnName("solution_slug");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProjectRequestId");
+                    b.HasIndex("ProjectRequestId")
+                        .HasDatabaseName("ix_project_request_items_request_id");
 
-                    b.HasIndex("SolutionId");
+                    b.HasIndex("SolutionId")
+                        .HasDatabaseName("ix_project_request_items_solution_id");
 
-                    b.ToTable("project_request_items", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_project_request_items_quantity", "quantity > 0");
-                        });
+                    b.ToTable("project_request_items", (string)null);
+                });
+
+            modelBuilder.Entity("APX.Domain.Requests.ProjectRequestStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ChangedByAdminUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("changed_by_admin_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("NewStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("new_status");
+
+                    b.Property<string>("PreviousStatus")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("previous_status");
+
+                    b.Property<Guid>("ProjectRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("project_request_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByAdminUserId");
+
+                    b.HasIndex("ProjectRequestId", "CreatedAt")
+                        .HasDatabaseName("ix_project_request_history_request_created");
+
+                    b.ToTable("project_request_status_history", (string)null);
                 });
 
             modelBuilder.Entity("APX.Domain.Admin.AdminSession", b =>
@@ -1170,6 +1260,24 @@ namespace APX.Infrastructure.Persistence.Migrations
                     b.Navigation("Solution");
                 });
 
+            modelBuilder.Entity("APX.Domain.Requests.ProjectRequestStatusHistory", b =>
+                {
+                    b.HasOne("APX.Domain.Admin.AdminUser", "ChangedByAdminUser")
+                        .WithMany()
+                        .HasForeignKey("ChangedByAdminUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("APX.Domain.Requests.ProjectRequest", "ProjectRequest")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("ProjectRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedByAdminUser");
+
+                    b.Navigation("ProjectRequest");
+                });
+
             modelBuilder.Entity("APX.Domain.Admin.AdminUser", b =>
                 {
                     b.Navigation("AuditEntries");
@@ -1228,6 +1336,8 @@ namespace APX.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("APX.Domain.Requests.ProjectRequest", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("StatusHistory");
                 });
 #pragma warning restore 612, 618
         }
