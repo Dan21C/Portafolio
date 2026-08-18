@@ -1051,6 +1051,9 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_project_requests_request_number");
 
+                    b.HasIndex("LastContactedAt", "CreatedAt")
+                        .HasDatabaseName("ix_project_requests_contacted_created_at");
+
                     b.HasIndex("Status", "CreatedAt")
                         .HasDatabaseName("ix_project_requests_status_created_at");
 
