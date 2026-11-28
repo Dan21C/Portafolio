@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import SiteHeader, { ArrowIcon } from './SiteHeader';
 import { LandingFooter } from '../../sections/landing/Landing';
 import styles from './Legal.module.css';
+import { CONTACT, whatsappUrl } from '../../config/site';
 
 const LEGAL_PAGES = [
   { to: '/terminos-y-condiciones', label: 'Términos y condiciones' },
@@ -81,8 +82,8 @@ const LegalLayout = ({ title, lead, updated, sections }) => {
                 <h2>Hablemos sobre tus datos<br />y tus proyectos.</h2>
                 <p>Escríbenos y te respondemos lo antes posible.</p>
                 <div className={styles.contactActions}>
-                  <a href="mailto:apxtechlab@gmail.com" className={styles.contactPrimary}>apxtechlab@gmail.com <ArrowIcon /></a>
-                  <a href="https://wa.me/573107700619" target="_blank" rel="noreferrer" className={styles.contactSecondary}>WhatsApp +57 310 7700619</a>
+                  <a href={`mailto:${CONTACT.email}`} className={styles.contactPrimary}>{CONTACT.email} <ArrowIcon /></a>
+                  <a href={whatsappUrl()} target="_blank" rel="noreferrer" className={styles.contactSecondary}>WhatsApp {CONTACT.phoneDisplay}</a>
                 </div>
               </div>
             </aside>

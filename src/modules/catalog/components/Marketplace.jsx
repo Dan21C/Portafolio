@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { getSolutionCover } from '../../../../catalog-core/mappers';
 import { useCatalog } from '../hooks/CatalogContext';
 import styles from '../marketplace.module.css';
+import { CONTACT, SOCIAL } from '../../../config/site';
 
 const ASSETS = '/Assets/Catalog';
 const AREA_ICONS = { 'experiencias-interactivas': Gamepad2, 'hardware-tecnologico': Cpu, 'automatizacion-integraciones': Link2, 'ia-aplicada': Sparkles, 'analitica-datos': BarChart3, 'software-medida': Box };
@@ -18,10 +19,11 @@ function formatPrice(solution) {
   return 'Precio a cotizar';
 }
 function badgeFor(solution) {
-  if (solution.featured) return { label: 'Popular', tone: 'blue' };
+  if (solution.featured) return { label: 'Destacado', tone: 'blue' };
   if (/personaliz/i.test(solution.name)) return { label: 'Personalizable', tone: 'blue' };
   if (solution.publishedAt && Date.now() - Date.parse(solution.publishedAt) < NEW_WINDOW_MS) return { label: 'Nuevo', tone: 'green' };
-  return { label: 'Listo', tone: 'green' };
+  // Sin dato que lo respalde no se muestra etiqueta: antes cada solución decía "Listo".
+  return null;
 }
 
 export function MarketplaceHero({ query, setQuery, areas, total }) {
@@ -44,7 +46,7 @@ export function MarketplaceHero({ query, setQuery, areas, total }) {
         <input id="catalog-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar soluciones, tecnologías o experiencias..."/>
         <button type="submit" aria-label="Ver resultados"><ArrowRight/></button>
       </form>
-      <p className={styles.stats}>{String(areas).padStart(2, '0')} ÁREAS <i>•</i> {total} SOLUCIONES <i>•</i> COLOMBIA / LATAM</p>
+      <p className={styles.stats}>{String(areas).padStart(2, '0')} ÁREAS <i>•</i> {total === null ? '' : <>{total} SOLUCIONES <i>•</i> </>}COLOMBIA / LATAM</p>
     </div>
     <aside className={styles.heroCaption}><p>Tecnología para ideas reales.</p><span/><small>Experiencias.<br/>Operaciones.<br/>Productos.</small></aside>
   </section>;
@@ -65,7 +67,7 @@ export function CatalogToolbar({ chips, onClear, shown, total, view, setView, so
       {chips.length > 0 && <button type="button" className={styles.clear} onClick={onClear}>Limpiar filtros</button>}
     </div>
     <div className={styles.toolbarEnd}>
-      <p className={styles.count}>Mostrando {shown} de {total} soluciones</p>
+      <p className={styles.count} aria-live="polite">{shown === null ? 'Cargando soluciones…' : `Mostrando ${shown} de ${total} soluciones`}</p>
       <div className={styles.viewToggle} role="group" aria-label="Vista">
         <button type="button" className={view === 'grid' ? styles.viewActive : ''} aria-pressed={view === 'grid'} aria-label="Vista en cuadrícula" onClick={() => setView('grid')}><LayoutGrid/></button>
         <button type="button" className={view === 'list' ? styles.viewActive : ''} aria-pressed={view === 'list'} aria-label="Vista en lista" onClick={() => setView('list')}><List/></button>
@@ -86,7 +88,7 @@ export function SolutionCard({ solution }) {
   return <article className={styles.card}>
     <div className={styles.cardMedia}>
       <Link to={href} tabIndex={-1} aria-hidden="true">{cover ? <img src={cover.url} alt="" loading="lazy"/> : <span className={styles.cardPlaceholder}>APX</span>}</Link>
-      <span className={`${styles.badge} ${badge.tone === 'green' ? styles.badgeGreen : ''}`}><i/>{badge.label}</span>
+      {badge && <span className={`${styles.badge} ${badge.tone === 'green' ? styles.badgeGreen : ''}`}><i/>{badge.label}</span>}
       <div className={styles.cardActions}>
         <button type="button" aria-pressed={saved} aria-label={saved ? `Quitar ${solution.name} de Mi proyecto` : `Guardar ${solution.name} en Mi proyecto`} onClick={() => saved ? remove(solution.id) : add(solution.id, { openDrawer: false })}><img src={`${ASSETS}/icon-heart.webp`} alt=""/></button>
         <button type="button" aria-pressed={compared} aria-label={compared ? `Quitar ${solution.name} de comparar` : `Comparar ${solution.name}`} onClick={() => toggleCompare(solution.id)}><img src={`${ASSETS}/icon-compare.webp`} alt=""/></button>
@@ -154,13 +156,13 @@ export function CatalogFooter() {
   return <footer className={styles.footer}>
     <div className={styles.footBrand}><b>APX</b><p>Tecnología diseñada<br/>alrededor de ideas reales.</p></div>
     <nav aria-label="Soluciones"><h3>Soluciones</h3>{categories.map((category) => <Link key={category.id} to={`/productos/categoria/${category.slug}`}>{category.name}</Link>)}</nav>
-    <nav aria-label="APX"><h3>APX</h3><Link to="/">Inicio</Link><Link to="/productos">Soluciones</Link><a href="/#productos">Proyectos</a><a href="/#nosotros">Nosotros</a></nav>
-    <nav aria-label="Soporte"><h3>Soporte</h3><a href="/#preguntas-frecuentes">Centro de ayuda</a><Link to="/terminos-y-condiciones">Términos y condiciones</Link><a href="mailto:apxtechlab@gmail.com">Contacto</a><Link to="/solicitar-propuesta">Solicitar propuesta</Link></nav>
+    <nav aria-label="APX"><h3>APX</h3><Link to="/">Inicio</Link><Link to="/productos">Soluciones</Link><a href="/#productos">Productos</a><a href="/#nosotros">Nosotros</a></nav>
+    <nav aria-label="Soporte"><h3>Soporte</h3><a href="/#preguntas-frecuentes">Centro de ayuda</a><Link to="/terminos-y-condiciones">Términos y condiciones</Link><a href={`mailto:${CONTACT.email}`}>Contacto</a><Link to="/solicitar-propuesta">Solicitar propuesta</Link></nav>
     <div className={styles.footSocial}>
       <div>
-        <a href="https://www.linkedin.com/in/apxtech" target="_blank" rel="noreferrer" aria-label="LinkedIn"><SocialIcon d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></a>
-        <a href="https://www.youtube.com/@APXTechL" target="_blank" rel="noreferrer" aria-label="YouTube"><SocialIcon d="M22.5 6.4a2.8 2.8 0 0 0-2-2C18.9 4 12 4 12 4s-6.9 0-8.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1 12a29 29 0 0 0 .4 5.6 2.8 2.8 0 0 0 2 2C5.1 20 12 20 12 20s6.9 0 8.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 23 12a29 29 0 0 0-.5-5.6zM9.8 15V9l5.7 3z"/></a>
-        <a href="https://www.instagram.com/apxtechlab/" target="_blank" rel="noreferrer" aria-label="Instagram"><SocialIcon d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></a>
+        <a href={SOCIAL.linkedin} target="_blank" rel="noreferrer" aria-label="LinkedIn"><SocialIcon d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></a>
+        <a href={SOCIAL.youtube} target="_blank" rel="noreferrer" aria-label="YouTube"><SocialIcon d="M22.5 6.4a2.8 2.8 0 0 0-2-2C18.9 4 12 4 12 4s-6.9 0-8.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1 12a29 29 0 0 0 .4 5.6 2.8 2.8 0 0 0 2 2C5.1 20 12 20 12 20s6.9 0 8.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 23 12a29 29 0 0 0-.5-5.6zM9.8 15V9l5.7 3z"/></a>
+        <a href={SOCIAL.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><SocialIcon d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></a>
       </div>
       <p>Colombia / LATAM</p>
     </div>

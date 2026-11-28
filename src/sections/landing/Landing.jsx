@@ -3,6 +3,7 @@ import { ArrowRight, Plus } from 'lucide-react';
 import styles from './Landing.module.css';
 import '../../styles/motion.css';
 import useInView from './useInView';
+import { SOCIAL } from '../../config/site';
 import {
   ecosystem, faqs, labPosts, workflow,
 } from './landing.data';
@@ -149,9 +150,9 @@ export const LandingFooter = () => {
       <p className={styles.footLogo} {...rv('up', 0)}><b>APX</b><span>EXPANDING<br />TECHNOLOGY STUDIO</span></p>
       <p className={styles.footSlogan} {...rv('up', 1)}>Experiencias que conectan,<br />tecnología que impulsa.</p>
       <div className={styles.socials} {...rv('up', 2)}>
-        <a href="https://www.linkedin.com/in/apxtech" target="_blank" rel="noreferrer" aria-label="LinkedIn"><SocialIcon d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" /></a>
-        <a href="https://www.instagram.com/apxtechlab/" target="_blank" rel="noreferrer" aria-label="Instagram"><SocialIcon d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" /></a>
-        <a href="https://www.youtube.com/@APXTechL" target="_blank" rel="noreferrer" aria-label="YouTube"><SocialIcon d="M22.5 6.4a2.8 2.8 0 0 0-2-2C18.9 4 12 4 12 4s-6.9 0-8.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1 12a29 29 0 0 0 .4 5.6 2.8 2.8 0 0 0 2 2C5.1 20 12 20 12 20s6.9 0 8.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 23 12a29 29 0 0 0-.5-5.6zM9.8 15V9l5.7 3z" /></a>
+        <a href={SOCIAL.linkedin} target="_blank" rel="noreferrer" aria-label="LinkedIn"><SocialIcon d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" /></a>
+        <a href={SOCIAL.instagram} target="_blank" rel="noreferrer" aria-label="Instagram"><SocialIcon d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3zm5 3a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm5.5-3a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" /></a>
+        <a href={SOCIAL.youtube} target="_blank" rel="noreferrer" aria-label="YouTube"><SocialIcon d="M22.5 6.4a2.8 2.8 0 0 0-2-2C18.9 4 12 4 12 4s-6.9 0-8.6.4a2.8 2.8 0 0 0-2 2A29 29 0 0 0 1 12a29 29 0 0 0 .4 5.6 2.8 2.8 0 0 0 2 2C5.1 20 12 20 12 20s6.9 0 8.6-.4a2.8 2.8 0 0 0 2-2A29 29 0 0 0 23 12a29 29 0 0 0-.5-5.6zM9.8 15V9l5.7 3z" /></a>
       </div>
     </div>
     <nav className={styles.footLinks} aria-label="Navegación del pie de página" {...rv('fade', 2)}>
@@ -167,7 +168,7 @@ export const LandingFooter = () => {
       <div>
         <a href="/terminos-y-condiciones">Términos</a>
         <a href="/politica-de-privacidad">Privacidad</a>
-        <a href="/politica-de-privacidad">Cookies</a>
+        <a href="/politica-de-privacidad#cookies">Cookies</a>
       </div>
     </nav>
     <p className={styles.footTag} {...rv('left', 4)}>CREANDO<br />EXPERIENCIAS REALES<br />PARA UN MUNDO MÁS CONECTADO.</p>

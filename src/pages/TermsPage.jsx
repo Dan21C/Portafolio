@@ -1,4 +1,5 @@
 import Seo from '../seo/Seo';
+import { CONTACT } from '../config/site';
 import { staticPages } from '../seo/pages';
 import LegalLayout from './legal/LegalLayout';
 
@@ -75,7 +76,7 @@ const sections = [
     body: (
       <p>
         Para preguntas sobre estos términos, escríbenos a{' '}
-        <a href="mailto:apxtechlab@gmail.com">apxtechlab@gmail.com</a>.
+        <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>.
       </p>
     ),
   },

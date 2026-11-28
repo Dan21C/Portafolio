@@ -4,10 +4,11 @@ import { ArrowRight } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { CatalogError, CatalogLoading, CatalogShell, SolutionGrid } from '../components/CatalogComponents';
 import { useCatalog } from '../hooks/CatalogContext';
+import { usePrerenderData } from '../../../prerender/PrerenderData';
 import styles from '../catalog.module.css';
 
 export default function CategoryPage() {
-  const { slug } = useParams(); const { loadCategory, loadSolutions } = useCatalog(); const [category, setCategory] = useState(null); const [items, setItems] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(null); const [notFound, setNotFound] = useState(false); const [reload, setReload] = useState(0);
+  const { slug } = useParams(); const { loadCategory, loadSolutions } = useCatalog(); const prerendered = usePrerenderData(`/productos/categoria/${slug}`); const [category, setCategory] = useState(prerendered?.category ?? null); const [items, setItems] = useState(prerendered?.items ?? []); const [loading, setLoading] = useState(!prerendered?.category); const [error, setError] = useState(null); const [notFound, setNotFound] = useState(false); const [reload, setReload] = useState(0);
   useEffect(() => { const controller = new AbortController(); Promise.all([loadCategory(slug, controller.signal), loadSolutions({ categorySlug: slug, page: 1, pageSize: 100, sort: 'order' }, controller.signal)]).then(([categoryResult, solutionResult]) => { if (!categoryResult) { setNotFound(true); return; } setCategory(categoryResult); setItems(solutionResult.items); }).catch((reason) => { if (reason?.name !== 'AbortError') setError(reason); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }); return () => controller.abort(); }, [loadCategory, loadSolutions, reload, slug]);
   if (loading) return <CatalogShell><section className={styles.section}><CatalogLoading cards={6}/></section></CatalogShell>;
   if (notFound) return <CatalogShell><Seo title="Categoría no encontrada" path={`/productos/categoria/${slug}`} noindex/><div className={styles.notFound}><h1>Categoría no encontrada</h1><Link to="/productos">Volver al catálogo</Link></div></CatalogShell>;

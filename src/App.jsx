@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import './styles/globals.css';
 import Navbar from './components/Navbar';
@@ -19,6 +19,10 @@ import TermsPage from './pages/TermsPage';
 import NotFoundPage from './pages/NotFoundPage';
 import Seo from './seo/Seo';
 import { servicePages, staticPages } from './seo/pages';
+import { organizationJsonLd } from './config/site';
+import CookieBanner from './components/CookieBanner';
+import WhatsAppButton from './components/WhatsAppButton';
+import { trackPageView } from './analytics/tracking';
 
 const CatalogPage = lazy(() => import('./modules/catalog/pages/CatalogPage'));
 const CategoryPage = lazy(() => import('./modules/catalog/pages/CategoryPage'));
@@ -58,7 +62,7 @@ function HomePage({ theme, onThemeChange }) {
 
   return (
     <div className="app-shell" data-theme={theme}>
-      <Seo {...staticPages.home} />
+      <Seo {...staticPages.home} jsonLd={organizationJsonLd} />
       <main>
         <Hero theme={theme} onThemeChange={onThemeChange} />
         <Ticker />
@@ -94,9 +98,20 @@ function CatalogRoute({ children }) {
   );
 }
 
+// Vista de página para los píxeles en cada navegación interna (la primera la envía el píxel al cargar).
+function RouteTracker() {
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    trackPageView();
+  }, [pathname]);
+  return null;
+}
+
 function App() {
   const [theme, setTheme] = useState(
-    () => localStorage.getItem('apx-theme') || 'dark',
+    () => (typeof window === 'undefined' ? 'dark' : localStorage.getItem('apx-theme') || 'dark'),
   );
 
   useEffect(() => {
@@ -105,6 +120,8 @@ function App() {
   }, [theme]);
 
   return (
+    <>
+    <RouteTracker />
     <Routes>
       <Route
         path="/"
@@ -196,6 +213,9 @@ function App() {
       />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    <WhatsAppButton />
+    <CookieBanner />
+    </>
   );
 }
 

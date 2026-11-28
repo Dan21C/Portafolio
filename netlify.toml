@@ -21,7 +21,9 @@
   to = "/admin/index.html"
   status = 200
 
+# Rutas sin HTML pre-renderizado (p. ej. una solución creada después del último build):
+# se sirve el cascarón vacío y React pinta la página. index.html es la portada pre-renderizada.
 [[redirects]]
   from = "/*"
-  to = "/index.html"
+  to = "/app-shell.html"
   status = 200
