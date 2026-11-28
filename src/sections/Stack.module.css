@@ -131,6 +131,7 @@
 
 .consent { display: flex; align-items: flex-start; gap: 0.6vw; margin-top: 0.9vw; font-size: clamp(0.62rem, 0.73vw, 0.9rem); color: #7e96b1; cursor: pointer; }
 .consent input { margin-top: 0.15rem; accent-color: #fff; }
+.consent a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1.3vw; }
 .nav .btnWhite, .nav .btnGhost { height: clamp(2.8rem, 3.125vw, 3.7rem); }
 .formError { margin-top: 0.8rem; color: #ff9b9b; font-size: 0.8rem; }

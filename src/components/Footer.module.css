@@ -96,6 +96,8 @@
   margin-bottom: 0.55rem;
 }
 .contactItem svg { color: var(--purple-l); flex-shrink: 0; }
+.contactItem a { color: inherit; text-decoration: none; }
+.contactItem a:hover { color: var(--text, #fff); }
 
 .ctaSmall {
   margin-top: 1rem;

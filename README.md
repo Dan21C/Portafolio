@@ -102,6 +102,22 @@ que ya definía el sitio, sin introducir una isla visual nueva.
 - **Movimiento**: transiciones de 250–600ms con `cubic-bezier(.16,1,.3,1)` / `.22,1,.36,1`,
   `prefers-reduced-motion` respetado en toda animación no esencial.
 
+### Pre-render y SEO
+
+`npm run build:web` hace tres pasos: el build del cliente, un build SSR de `src/entry-server.jsx` y
+`scripts/seo-build.mjs`, que escribe `dist/<ruta>/index.html` con el contenido de cada página ya
+renderizado dentro de `#root` (portada, servicios, legales y todo el catálogo leído desde la API).
+Así buscadores, LinkedIn, WhatsApp y asistentes de IA leen el texto sin ejecutar JavaScript. En el
+navegador React reemplaza ese HTML al montar y reutiliza los datos del catálogo que quedaron en
+`<script id="apx-prerender-data">`. Las rutas que no se pre-renderizaron usan `dist/app-shell.html`.
+
+### Medición y cookies
+
+- GA4 (`index.html`) con Consent Mode v2: analítica siempre; señales de publicidad solo si la persona acepta en el banner.
+- `VITE_META_PIXEL_ID`, `VITE_LINKEDIN_PARTNER_ID` y `VITE_LINKEDIN_LEAD_CONVERSION_ID`: los píxeles se cargan solo con consentimiento y solo si el ID está definido.
+- Eventos: `generate_lead` (formulario de contacto y solicitud de propuesta) y `contact` (botón de WhatsApp). Ver `src/analytics/tracking.js`.
+- Contacto, redes y datos legales de la empresa viven en `src/config/site.js`.
+
 ## Estado del proyecto
 
 ### Catálogo público con API

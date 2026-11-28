@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { catalogRepository } from '../repositories/catalogRepositories';
 import { projectStorage } from '../services/projectStorage';
+import { usePrerenderData } from '../../../prerender/PrerenderData';
 
 const CatalogContext = createContext(null);
 const mergeById = (current, incoming) => [...new Map([...current, ...incoming].map((item) => [item.id, item])).values()];
 
 export function CatalogProvider({ children }) {
-  const [categories, setCategories] = useState([]); const [solutions, setSolutions] = useState([]);
-  const [loading, setLoading] = useState(true); const [error, setError] = useState(null);
+  const prerendered = usePrerenderData();
+  const [categories, setCategories] = useState(prerendered?.categories ?? []); const [solutions, setSolutions] = useState(prerendered?.solutions ?? []);
+  const [loading, setLoading] = useState(!prerendered?.categories); const [error, setError] = useState(null);
   const [selection, setSelection] = useState(projectStorage.get); const [drawerOpen, setDrawerOpen] = useState(false);
   const loadCategories = useCallback(async (signal) => { try { const items = await catalogRepository.getCategories(signal); setCategories(items); setError(null); return items; } catch (reason) { if (reason?.name !== 'AbortError') setError(reason); throw reason; } finally { if (!signal?.aborted) setLoading(false); } }, []);
   useEffect(() => { const controller = new AbortController(); catalogRepository.getCategories(controller.signal).then((items) => { setCategories(items); setError(null); }).catch((reason) => { if (reason?.name !== 'AbortError') setError(reason); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }); return () => controller.abort(); }, []);

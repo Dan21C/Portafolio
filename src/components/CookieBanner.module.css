@@ -1,0 +1,36 @@
+.banner {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 60;
+  max-width: 420px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(10, 10, 12, 0.94);
+  color: rgba(255, 255, 255, 0.82);
+  font: 400 0.82rem/1.5 var(--font-b, 'Nunito', system-ui, sans-serif);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+.banner p { margin: 0 0 12px; }
+.banner a { color: #fff; text-decoration: underline; text-underline-offset: 2px; }
+
+.actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+.actions button {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: 600 0.8rem/1 var(--font-b, 'Nunito', system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.primary { border: 1px solid #fff; background: #fff; color: #0a0a0c; }
+.secondary { border: 1px solid rgba(255, 255, 255, 0.3); background: transparent; color: #fff; }
+.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .banner { left: 12px; right: 76px; bottom: 12px; max-width: none; }
+}

@@ -1,14 +1,17 @@
-// Post-build SEO:
-// 1. Escribe dist/<ruta>/index.html con título, descripción, canonical y Open Graph ya en el HTML,
-//    para buscadores y para WhatsApp/LinkedIn, que no ejecutan JavaScript.
-// 2. Genera dist/sitemap.xml con las rutas fijas y las del catálogo (desde la API).
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { loadEnv } from 'vite';
-import { SITE_URL, DEFAULT_IMAGE, absoluteUrl, buildTitle } from '../src/seo/meta.js';
+// Post-build SEO (corre después de `vite build` y `vite build --ssr src/entry-server.jsx`):
+// 1. Escribe dist/<ruta>/index.html con el contenido de la página ya renderizado dentro de
+//    <div id="root"> y con título, descripción, canonical, Open Graph y JSON-LD en el <head>,
+//    para buscadores, LinkedIn, WhatsApp y asistentes de IA, que no ejecutan JavaScript.
+// 2. Escribe dist/app-shell.html (sin contenido) para las rutas que no se pre-renderizan.
+// 3. Genera dist/sitemap.xml con las rutas fijas y las del catálogo.
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { SITE_URL } from '../src/seo/meta.js';
 import { servicePages, staticPages } from '../src/seo/pages.js';
-const mode = process.argv[2] ?? 'production';
-const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env };
+
 const today = new Date().toISOString().slice(0, 10);
+const server = await import(pathToFileURL(resolve('dist-ssr/entry-server.js')).href);
 
 const routes = [
   { ...staticPages.home, priority: '1.0', changefreq: 'weekly' },
@@ -18,65 +21,88 @@ const routes = [
   { ...staticPages.terms, priority: '0.2', changefreq: 'yearly' },
 ];
 
-async function getJson(path) {
-  const response = await fetch(`${env.VITE_API_URL.replace(/\/$/, '')}${path}`, { headers: { Accept: 'application/json' } });
-  if (!response.ok) throw new Error(`${path} respondió ${response.status}`);
-  return response.json();
-}
-
-async function catalogRoutes() {
-  if (env.VITE_USE_API !== 'true' || !env.VITE_API_URL) return [];
-  const found = [];
-  const categories = await getJson('/api/v1/catalog/categories');
-  for (const category of categories) found.push({ path: `/productos/categoria/${category.slug}`, title: category.name, description: category.shortDescription, image: category.image, priority: '0.7' });
-  for (let page = 1, totalPages = 1; page <= totalPages; page += 1) {
-    const result = await getJson(`/api/v1/catalog/solutions?page=${page}&pageSize=100`);
-    totalPages = result.totalPages ?? 1;
-    for (const item of result.items) found.push({ path: `/productos/${item.slug}`, title: item.name, description: item.shortDescription, image: item.coverMedia?.url, type: 'product', priority: '0.7' });
-  }
-  return found;
-}
-
-let dynamic = [];
+let catalogRoutes = [];
 try {
-  dynamic = await catalogRoutes();
+  catalogRoutes = await server.listCatalogRoutes();
 } catch (error) {
   console.warn(`[seo] No se pudo leer el catálogo, se generan solo rutas fijas: ${error.message}`);
 }
 
-const escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-const template = await readFile('dist/index.html', 'utf8');
-
-function headFor({ path, title, description, image, type = 'website' }) {
-  const fullTitle = escape(buildTitle(title));
-  const url = escape(absoluteUrl(path));
-  const img = escape(absoluteUrl(image || DEFAULT_IMAGE));
-  const desc = description ? escape(description) : '';
+// Páginas del catálogo que se cargan de forma perezosa: su CSS y su JS se enlazan en el HTML
+// para que el contenido pre-renderizado se vea con estilos desde el primer momento.
+const manifest = JSON.parse(await readFile('dist/.vite/manifest.json', 'utf8'));
+const lazyModules = (path) => {
+  if (!path.startsWith('/productos')) return [];
+  const page = path === '/productos' ? 'CatalogPage' : path.startsWith('/productos/categoria/') ? 'CategoryPage' : 'SolutionPage';
+  return ['src/modules/catalog/hooks/CatalogContext.jsx', `src/modules/catalog/pages/${page}.jsx`];
+};
+function assetsFor(keys) {
+  const css = new Set(); const js = new Set(); const seen = new Set();
+  const visit = (key) => {
+    const entry = manifest[key];
+    if (!entry || seen.has(key) || entry.isEntry) return;
+    seen.add(key);
+    js.add(entry.file);
+    entry.css?.forEach((file) => css.add(file));
+    entry.imports?.forEach(visit);
+  };
+  keys.forEach(visit);
   return [
-    `<title data-prerender>${fullTitle}</title>`,
-    desc && `<meta data-prerender name="description" content="${desc}" />`,
-    `<link data-prerender rel="canonical" href="${url}" />`,
-    '<meta data-prerender property="og:site_name" content="APX Tech" />',
-    '<meta data-prerender property="og:locale" content="es_CO" />',
-    `<meta data-prerender property="og:type" content="${type}" />`,
-    `<meta data-prerender property="og:title" content="${fullTitle}" />`,
-    desc && `<meta data-prerender property="og:description" content="${desc}" />`,
-    `<meta data-prerender property="og:url" content="${url}" />`,
-    `<meta data-prerender property="og:image" content="${img}" />`,
-    '<meta data-prerender name="twitter:card" content="summary_large_image" />',
-  ].filter(Boolean).map((line) => `    ${line}`).join('\n');
+    ...[...css].map((file) => `<link data-prerender rel="stylesheet" href="/${file}" />`),
+    ...[...js].map((file) => `<link data-prerender rel="modulepreload" href="/${file}" />`),
+  ];
 }
 
-for (const route of [...routes, ...dynamic]) {
-  const html = template.replace('</head>', `${headFor(route)}\n  </head>`);
+// React deja <title>, <meta>, <link> y JSON-LD al principio del HTML: van al <head>.
+const HOISTED = /^(?:<title>[\s\S]*?<\/title>|<meta [^>]*\/>|<link [^>]*\/>|<script type="application\/ld\+json">[\s\S]*?<\/script>)/;
+function splitHoisted(html) {
+  const head = [];
+  let rest = html;
+  for (let match = rest.match(HOISTED); match; match = rest.match(HOISTED)) {
+    // De las imágenes, solo se precarga la principal (fetchPriority="high"); el resto carga a su ritmo.
+    const skip = /^<link rel="preload" as="image"/.test(match[0]) && !/fetchPriority="high"/.test(match[0]);
+    if (!skip) head.push(match[0].replace(/^<(\w+)/, '<$1 data-prerender'));
+    rest = rest.slice(match[0].length);
+  }
+  return { head, body: rest };
+}
+
+const jsonForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+const template = await readFile('dist/index.html', 'utf8');
+if (!template.includes('<div id="root"></div>')) throw new Error('[seo] dist/index.html no tiene <div id="root"></div>');
+await writeFile('dist/app-shell.html', template);
+
+let failures = 0;
+for (const route of [...routes, ...catalogRoutes]) {
+  let data = null;
+  try {
+    data = await server.loadRouteData(route.path);
+  } catch (error) {
+    console.warn(`[seo] Sin datos para ${route.path}: ${error.message}`);
+  }
+  let html;
+  try {
+    html = await server.render(route.path, data);
+  } catch (error) {
+    failures += 1;
+    console.error(`[seo] No se pudo pre-renderizar ${route.path}: ${error.message}`);
+    continue;
+  }
+  const { head, body } = splitHoisted(html);
+  const headTags = [...head, ...assetsFor(lazyModules(route.path))].map((line) => `    ${line}`).join('\n');
+  const dataScript = data ? `<script type="application/json" id="apx-prerender-data">${jsonForScript({ path: route.path, data })}</script>` : '';
+  const page = template
+    .replace('</head>', `${headTags}\n  </head>`)
+    .replace('<div id="root"></div>', `<div id="root">${body}</div>${dataScript}`);
   const dir = route.path === '/' ? 'dist' : `dist${route.path}`;
   await mkdir(dir, { recursive: true });
-  await writeFile(`${dir}/index.html`, html);
+  await writeFile(`${dir}/index.html`, page);
 }
+
+const escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...routes, ...dynamic].map(({ path, priority, changefreq = 'monthly' }) => `  <url>
+${[...routes, ...catalogRoutes].map(({ path, priority, changefreq = 'monthly' }) => `  <url>
     <loc>${escape(SITE_URL + path)}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${changefreq}</changefreq>
@@ -86,4 +112,6 @@ ${[...routes, ...dynamic].map(({ path, priority, changefreq = 'monthly' }) => ` 
 `;
 
 await writeFile('dist/sitemap.xml', xml);
-console.log(`[seo] ${routes.length + dynamic.length} páginas pre-renderizadas y en el sitemap (${dynamic.length} del catálogo)`);
+await rm('dist/.vite', { recursive: true, force: true });
+console.log(`[seo] ${routes.length + catalogRoutes.length - failures} páginas pre-renderizadas y en el sitemap (${catalogRoutes.length} del catálogo)`);
+if (failures) process.exitCode = 1;

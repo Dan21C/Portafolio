@@ -7,29 +7,15 @@
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
+      // Consent Mode v2: la analítica se mide; la publicidad espera a que acepten en el banner.
+      var apxAds = 'denied';
+      try { if (localStorage.getItem('apx-cookie-consent') === 'granted') apxAds = 'granted'; } catch (e) {}
+      gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: apxAds, ad_user_data: apxAds, ad_personalization: apxAds });
       gtag('js', new Date());
       gtag('config', 'G-1C2JB4306M');
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  "name": "APX Tech",
-  "url": "https://apxtech.com.co",
-  "logo": "https://apxtech.com.co/favicon.svg",
-  "email": "apxtechlab@gmail.com",
-  "telephone": "+57 310 770 0619",
-  "areaServed": "CO",
-  "sameAs": [
-    "https://www.instagram.com/apxtechlab/",
-    "https://www.linkedin.com/in/apxtech",
-    "https://www.tiktok.com/@apxtechco",
-    "https://www.youtube.com/@APXTechL"
-  ]
-}
-    </script>
   </head>
   <body>
     <div id="root"></div>
