@@ -1,6 +1,6 @@
-import { absoluteUrl as absolute, buildTitle, DEFAULT_IMAGE } from './meta';
+import { absoluteUrl as absolute, buildTitle, DEFAULT_IMAGE, pageUrl } from './meta';
 
-export { SITE_URL, SITE_NAME } from './meta';
+export { SITE_URL, SITE_NAME, pageUrl } from './meta';
 
 /**
  * Metadatos por página. React 19 sube <title>, <meta> y <link> al <head>.
@@ -8,7 +8,7 @@ export { SITE_URL, SITE_NAME } from './meta';
  */
 export default function Seo({ title, description, path = '/', image = DEFAULT_IMAGE, type = 'website', noindex = false, jsonLd }) {
   const fullTitle = buildTitle(title);
-  const url = absolute(path);
+  const url = pageUrl(path);
   const img = absolute(image || DEFAULT_IMAGE);
   const data = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
