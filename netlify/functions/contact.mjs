@@ -66,6 +66,8 @@ function renderEmail(data, submissionId, receivedAt) {
     ['Empresa', data.company || 'No indicada'], ['Cargo', display('role', data.role)], ['País', display('country', data.country)],
     ['Tipo de proyecto', display('projectType', data.projectType)], ['Presupuesto', data.budgetRange ? `${data.budgetRange} ${data.currency.toUpperCase()}` : 'No indicado'],
     ['Urgencia', display('urgency', data.urgency)], ['Origen', display('source', data.source)],
+    // Registro de la autorización (Ley 1581): el formulario no se envía sin la casilla marcada.
+    ['Autorización de datos', `Aceptada en el formulario · ${receivedAt}`],
   ];
   const htmlRows = rows.map(([key, value]) => `<tr><th style="text-align:left;padding:8px;border-bottom:1px solid #ddd">${escapeHtml(key)}</th><td style="padding:8px;border-bottom:1px solid #ddd">${escapeHtml(value)}</td></tr>`).join('');
   const textRows = rows.map(([key, value]) => `${key}: ${value}`).join('\n');

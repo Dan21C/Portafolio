@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, Play } from 'lucide-react';
 import styles from './Stack.module.css';
 import '../styles/motion.css';
 import useInView from './landing/useInView';
+import { trackLead } from '../analytics/tracking';
 
 const rv = (type = 'up', i = 0) => ({ 'data-rv': type, style: { '--i': i } });
 
@@ -85,6 +86,7 @@ const Stack = () => {
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) throw new Error(result.error || 'No pudimos enviar el mensaje. Intenta nuevamente.');
       setFormSent(true);
+      trackLead('contact_form', { project_type: formData.type || undefined, budget_range: formData.budget || undefined, currency });
     } catch (error) {
       setFormError(error.message || 'No pudimos enviar el mensaje. Intenta nuevamente.');
     } finally {
@@ -226,7 +228,7 @@ const Stack = () => {
             </div>
             <label className={styles.consent}>
               <input type="checkbox" required checked={formData.privacyAccepted} onChange={(e) => setFormData((p) => ({ ...p, privacyAccepted: e.target.checked }))} />
-              <span>Acepto el tratamiento de mis datos para que APX responda esta solicitud. *</span>
+              <span>Acepto el tratamiento de mis datos personales para que APX responda esta solicitud, según la <a href="/politica-de-privacidad" target="_blank" rel="noreferrer">política de tratamiento de datos</a> (Ley 1581 de 2012). *</span>
             </label>
             {formError && <p className={styles.formError} role="alert">{formError}</p>}
             <div className={styles.nav}>

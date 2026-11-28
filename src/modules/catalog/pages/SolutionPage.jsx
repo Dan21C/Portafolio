@@ -5,11 +5,12 @@ import { Link, useParams } from 'react-router-dom';
 import { getSolutionCover } from '../../../../catalog-core/mappers';
 import { CatalogError, CatalogLoading, CatalogShell, SolutionGrid } from '../components/CatalogComponents';
 import { useCatalog } from '../hooks/CatalogContext';
+import { usePrerenderData } from '../../../prerender/PrerenderData';
 import styles from '../catalog.module.css';
 
 export default function SolutionPage() {
-  const { slug } = useParams(); const { categories, loadSolution, loadSolutions, selection, add } = useCatalog();
-  const [solution, setSolution] = useState(null); const [related, setRelated] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(null); const [notFound, setNotFound] = useState(false); const [reload, setReload] = useState(0);
+  const { slug } = useParams(); const { categories, loadSolution, loadSolutions, selection, add } = useCatalog(); const prerendered = usePrerenderData(`/productos/${slug}`);
+  const [solution, setSolution] = useState(prerendered?.solution ?? null); const [related, setRelated] = useState(prerendered?.related ?? []); const [loading, setLoading] = useState(!prerendered?.solution); const [error, setError] = useState(null); const [notFound, setNotFound] = useState(false); const [reload, setReload] = useState(0);
   useEffect(() => { const controller = new AbortController(); loadSolution(slug, controller.signal).then((item) => { if (!item) { setNotFound(true); return; } setSolution(item); }).catch((reason) => { if (reason?.name !== 'AbortError') setError(reason); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }); return () => controller.abort(); }, [loadSolution, reload, slug]);
   const category = categories.find((item) => item.id === solution?.categoryId);
   useEffect(() => { if (!solution || !category) return undefined; const controller = new AbortController(); loadSolutions({ categorySlug: category.slug, page: 1, pageSize: 100, sort: 'order' }, controller.signal).then((result) => { const explicit = solution.relatedSolutionIds?.length ? result.items.filter((item) => solution.relatedSolutionIds.includes(item.id)) : result.items.filter((item) => item.id !== solution.id).slice(0, 4); setRelated(explicit); }).catch(() => {}); return () => controller.abort(); }, [category, loadSolutions, solution]);
