@@ -27,8 +27,12 @@ public sealed record UpdateContactDto(ContactInput Contact, string RowVersion);
 public sealed record ChangeContactStatusDto(string Status, string? Reason, DateTimeOffset? NextStepAt, string? NextStepNote, Guid? SequenceId, string RowVersion);
 public sealed record CreateInteractionDto(string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset? OccurredAt, string? ExternalMessageId, Guid? OpportunityId, DateTimeOffset? NextStepAt, string? NextStepNote);
 
-public sealed record ContactQuery(string? Status, Guid? OwnerId, Guid? SegmentId, Guid? EventId, Guid? SourceId, Guid? CompanyId, bool? NeedsReview, bool? Overdue, string? Search, string Sort = "newest", int Page = 1, int PageSize = 20);
-public sealed record ContactListItemDto(Guid Id, string DisplayName, string? Email, string? Phone, string? JobTitle, Guid? CompanyId, string? CompanyName, string LifecycleStatus, string EmailStatus, bool NeedsReview, int LeadScore, Guid? OwnerId, string? OwnerName, Guid? SourceId, string? SourceName, int AttemptsCount, DateTimeOffset? LastContactAt, DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, DateTimeOffset CreatedAt);
+public sealed record ContactQuery(string? Status, Guid? OwnerId, Guid? SegmentId, Guid? EventId, Guid? SourceId, Guid? CompanyId, bool? NeedsReview, bool? Overdue, string? Search, string Sort = "newest", int Page = 1, int PageSize = 20)
+{
+    /// <summary>Con Overdue: incluye los próximos pasos hasta este momento (p. ej. fin del día) en lugar de solo los ya vencidos.</summary>
+    public DateTimeOffset? DueBy { get; init; }
+}
+public sealed record ContactListItemDto(Guid Id, string DisplayName, string? Email, string? Phone, string? JobTitle, Guid? CompanyId, string? CompanyName, string LifecycleStatus, string EmailStatus, bool NeedsReview, int LeadScore, Guid? OwnerId, string? OwnerName, Guid? SourceId, string? SourceName, int AttemptsCount, DateTimeOffset? LastContactAt, DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, DateTimeOffset CreatedAt, string RowVersion);
 
 public sealed record CompanySummaryDto(Guid Id, string Name, string? Domain, string? Industry, string? SizeRange, string IcpFit);
 public sealed record InteractionDto(Guid Id, string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset OccurredAt, string? ExternalMessageId, Guid? OpportunityId, Guid? UserId, string? UserName, string CreatedByType, string? CreatedByAgent, DateTimeOffset CreatedAt);
@@ -50,7 +54,10 @@ public sealed record InteractionResultDto(InteractionDto Interaction, bool Creat
 // Catálogos para los formularios
 public sealed record LeadOwnerDto(Guid Id, string DisplayName, IReadOnlyList<string> Roles);
 public sealed record LeadSourceDto(Guid Id, string Type, string Name, string? Detail, string? Campaign);
-public sealed record LeadOptionsDto(IReadOnlyDictionary<string, IReadOnlyList<string>> Enums, IReadOnlyList<LeadSourceDto> Sources, IReadOnlyList<LeadOwnerDto> Owners);
+public sealed record LeadReferenceDto(Guid Id, string Name);
+public sealed record LeadOptionsDto(IReadOnlyDictionary<string, IReadOnlyList<string>> Enums, IReadOnlyList<LeadSourceDto> Sources, IReadOnlyList<LeadOwnerDto> Owners, IReadOnlyList<LeadReferenceDto> Segments, IReadOnlyList<LeadReferenceDto> Events);
+public sealed record ReassignContactDto(Guid OwnerId, string RowVersion);
+public sealed record ContactNextStepDto(DateTimeOffset? NextStepAt, string? NextStepNote, string RowVersion);
 
 // Alta de contactos desde fuentes automáticas (formulario web, backfill; luego CSV y agentes)
 public sealed record ContactIntake(string? FirstName, string? LastName, string? Email, string? Phone, string? CompanyName, string? CompanyDomain, string? City, string? JobTitle, string ConsentSource, string? NextStepNote)

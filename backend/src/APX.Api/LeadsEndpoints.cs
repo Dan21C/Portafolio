@@ -14,12 +14,12 @@ internal static class LeadsEndpoints
     {
         var leads = endpoints.MapGroup("/api/v1/admin/leads").RequireAuthorization(AdminAuth.LeadsRead).WithTags("Admin Leads");
 
-        leads.MapGet("/options", async (ILeadsRepository repository, CancellationToken ct) => Results.Ok(new LeadOptionsDto(EnumOptions(), await repository.GetSourcesAsync(ct), await repository.GetOwnersAsync(ct))));
+        leads.MapGet("/options", async (ILeadsRepository repository, CancellationToken ct) => Results.Ok(new LeadOptionsDto(EnumOptions(), await repository.GetSourcesAsync(ct), await repository.GetOwnersAsync(ct), await repository.GetSegmentOptionsAsync(ct), await repository.GetEventOptionsAsync(ct))));
 
         var contacts = leads.MapGroup("/contacts");
         contacts.MapGet("/", async ([AsParameters] ContactQuery query, ContactService service, CancellationToken ct) => (await service.ListAsync(query, ct)).ToHttp());
-        contacts.MapGet("/overdue", async (bool? mine, Guid? ownerId, int? page, int? pageSize, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
-            (await service.OverdueAsync(mine == true ? UserId(user) : ownerId, page ?? 1, pageSize ?? 50, ct)).ToHttp());
+        contacts.MapGet("/overdue", async (bool? mine, bool? today, Guid? ownerId, int? page, int? pageSize, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
+            (await service.OverdueAsync(mine == true ? UserId(user) : ownerId, page ?? 1, pageSize ?? 50, ct, today == true)).ToHttp());
         contacts.MapGet("/{id:guid}", async (Guid id, ContactService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttp()).ProducesProblem(404);
         contacts.MapPost("/", async (ContactInput request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
             (await service.CreateAsync(request, Actor(user), ct)).ToHttp(value => Results.Created($"/api/v1/admin/leads/contacts/{value.Id}", value))).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(409);
@@ -29,6 +29,10 @@ internal static class LeadsEndpoints
             (await service.DeleteAsync(id, rowVersion, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(404).ProducesProblem(409);
         contacts.MapPost("/{id:guid}/status", async (Guid id, ChangeContactStatusDto request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
             (await service.ChangeStatusAsync(id, request, Actor(user), ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        contacts.MapPost("/{id:guid}/owner", async (Guid id, ReassignContactDto request, ContactService service, CancellationToken ct) =>
+            (await service.ReassignAsync(id, request, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        contacts.MapPost("/{id:guid}/next-step", async (Guid id, ContactNextStepDto request, ContactService service, CancellationToken ct) =>
+            (await service.SetNextStepAsync(id, request, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
         contacts.MapPost("/{id:guid}/interactions", async (Guid id, CreateInteractionDto request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
             (await service.AddInteractionAsync(id, request, Actor(user), ct)).ToHttp(value => value.Created ? Results.Created($"/api/v1/admin/leads/contacts/{id}", value) : Results.Ok(value)))
             .RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
@@ -94,6 +98,7 @@ internal static class LeadsEndpoints
         ["industry"] = LeadEnum.Names<Industry>(), ["sizeRange"] = LeadEnum.Names<CompanySizeRange>(), ["icpFit"] = LeadEnum.Names<IcpFit>(),
         ["channel"] = LeadEnum.Names<InteractionChannel>(), ["direction"] = LeadEnum.Names<InteractionDirection>(), ["outcome"] = LeadEnum.Names<InteractionOutcome>(),
         ["opportunityStage"] = LeadEnum.Names<OpportunityStage>(), ["serviceType"] = LeadEnum.Names<ServiceType>(),
+        ["importProfile"] = LeadEnum.Names<ImportProfile>(), ["importField"] = LeadEnum.Names<ImportField>(),
     };
 }
 

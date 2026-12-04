@@ -24,7 +24,8 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
         if (q.SourceId is { } source) query = query.Where(x => x.SourceId == source);
         if (q.CompanyId is { } company) query = query.Where(x => x.CompanyId == company);
         if (q.NeedsReview is { } review) query = query.Where(x => x.NeedsReview == review);
-        if (q.Overdue == true) query = query.Where(x => Active.Contains(x.LifecycleStatus) && x.NextStepAt != null && x.NextStepAt <= now);
+        var dueBy = (q.DueBy ?? now).ToUniversalTime();
+        if (q.Overdue == true) query = query.Where(x => Active.Contains(x.LifecycleStatus) && x.NextStepAt != null && x.NextStepAt <= dueBy);
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var p = $"%{q.Search.Trim()}%";
@@ -45,11 +46,11 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
         var rows = await query.Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).Select(x => new
         {
             x.Id, x.FirstName, x.LastName, x.Email, x.Phone, x.JobTitle, x.CompanyId, CompanyName = x.Company != null ? x.Company.Name : null, x.LifecycleStatus, x.EmailStatus, x.NeedsReview, x.LeadScore,
-            x.OwnerId, OwnerName = x.Owner != null ? x.Owner.DisplayName : null, x.SourceId, SourceName = x.Source != null ? x.Source.Name : null, x.AttemptsCount, x.LastContactAt, x.NextStepAt, x.NextStepNote, x.CreatedAt,
+            x.OwnerId, OwnerName = x.Owner != null ? x.Owner.DisplayName : null, x.SourceId, SourceName = x.Source != null ? x.Source.Name : null, x.AttemptsCount, x.LastContactAt, x.NextStepAt, x.NextStepNote, x.CreatedAt, x.Version,
         }).ToListAsync(ct);
         var items = rows.Select(x => new ContactListItemDto(x.Id, DisplayName(x.FirstName, x.LastName, x.Email, x.Phone), x.Email, x.Phone, x.JobTitle, x.CompanyId, x.CompanyName,
             LeadEnum.Text(x.LifecycleStatus), LeadEnum.Text(x.EmailStatus), x.NeedsReview, x.LeadScore, x.OwnerId, x.OwnerName, x.SourceId, x.SourceName, x.AttemptsCount, x.LastContactAt,
-            x.NextStepAt, x.NextStepNote, ContactLifecycle.ActiveStatuses.Contains(x.LifecycleStatus) && x.NextStepAt <= now, x.CreatedAt)).ToList();
+            x.NextStepAt, x.NextStepNote, ContactLifecycle.ActiveStatuses.Contains(x.LifecycleStatus) && x.NextStepAt <= now, x.CreatedAt, x.Version.ToString())).ToList();
         return new(items, q.Page, q.PageSize, total, (int)Math.Ceiling(total / (double)q.PageSize));
     }
 
@@ -112,6 +113,13 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
             .Select(x => new { x.Id, x.DisplayName, Roles = x.UserRoles.Select(r => r.Role.Name).ToList() }).ToListAsync(ct);
         return users.Where(x => AdminPermissions.ForRoles(x.Roles).Contains(AdminPermissions.LeadsWrite)).OrderBy(x => x.DisplayName).Select(x => new LeadOwnerDto(x.Id, x.DisplayName, x.Roles)).ToList();
     }
+
+    public async Task<IReadOnlyList<LeadReferenceDto>> GetSegmentOptionsAsync(CancellationToken ct) =>
+        await db.Segments.AsNoTracking().Where(x => x.Status != SegmentStatus.Archived).OrderBy(x => x.Name).Select(x => new LeadReferenceDto(x.Id, x.Name)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<LeadReferenceDto>> GetEventOptionsAsync(CancellationToken ct) =>
+        await db.LeadEvents.AsNoTracking().Where(x => x.Status != EventStatus.Discarded).OrderByDescending(x => x.StartDate).ThenBy(x => x.Name).Take(200)
+            .Select(x => new LeadReferenceDto(x.Id, x.Edition != null ? x.Name + " " + x.Edition : x.Name)).ToListAsync(ct);
 
     public async Task<IReadOnlyList<LeadSourceDto>> GetSourcesAsync(CancellationToken ct) =>
         (await db.LeadSources.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct)).Select(x => new LeadSourceDto(x.Id, LeadEnum.Text(x.Type), x.Name, x.Detail, x.Campaign)).ToList();

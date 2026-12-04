@@ -19,6 +19,8 @@ public interface ILeadsRepository
     Task<CompanyDetailDto?> GetCompanyDetailAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyList<LeadOwnerDto>> GetOwnersAsync(CancellationToken ct);
     Task<IReadOnlyList<LeadSourceDto>> GetSourcesAsync(CancellationToken ct);
+    Task<IReadOnlyList<LeadReferenceDto>> GetSegmentOptionsAsync(CancellationToken ct);
+    Task<IReadOnlyList<LeadReferenceDto>> GetEventOptionsAsync(CancellationToken ct);
     Task<InteractionDto?> GetInteractionAsync(Guid id, CancellationToken ct);
 
     /// <summary>Contacto rastreado con su empresa, sus interacciones y su secuencia con los pasos.</summary>

@@ -22,8 +22,43 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
     }
 
     /// <summary>Regla 7: contactos activos con el próximo paso vencido, del más antiguo al más reciente.</summary>
-    public Task<Result<PagedResult<ContactListItemDto>>> OverdueAsync(Guid? ownerId, int page, int pageSize, CancellationToken ct) =>
-        ListAsync(new ContactQuery(null, ownerId, null, null, null, null, null, true, null, "next_step", page, pageSize), ct);
+    /// <summary>Con includeToday también trae los que vencen hoy (hasta las 23:59 en Bogotá): la vista "Mis pendientes".</summary>
+    public Task<Result<PagedResult<ContactListItemDto>>> OverdueAsync(Guid? ownerId, int page, int pageSize, CancellationToken ct, bool includeToday = false) =>
+        ListAsync(new ContactQuery(null, ownerId, null, null, null, null, null, true, null, "next_step", page, pageSize) { DueBy = includeToday ? EndOfTodayBogota(clock.GetUtcNow()) : null }, ct);
+
+    private static DateTimeOffset EndOfTodayBogota(DateTimeOffset now)
+    {
+        var zone = ContactRules.BogotaTimeZone();
+        var tomorrow = TimeZoneInfo.ConvertTime(now, zone).Date.AddDays(1);
+        return new DateTimeOffset(tomorrow, zone.GetUtcOffset(tomorrow)).ToUniversalTime().AddTicks(-1);
+    }
+
+    public async Task<Result<ContactDetailDto>> ReassignAsync(Guid id, ReassignContactDto request, CancellationToken ct)
+    {
+        if (!LeadErrors.TryVersion(request.RowVersion, out var version)) return Result<ContactDetailDto>.Failure(Errors.Validation("Falta la versión del registro.", new Dictionary<string, string[]> { ["rowVersion"] = ["Obligatorio."] }));
+        if (!await repository.ExistsAsync(LeadReference.Owner, request.OwnerId, ct)) return Result<ContactDetailDto>.Failure(Errors.Validation("Responsable no válido.", new Dictionary<string, string[]> { ["ownerId"] = ["No existe o está inactivo."] }));
+        var contact = await repository.GetContactForUpdateAsync(id, ct);
+        if (contact is null) return Result<ContactDetailDto>.Failure(LeadErrors.ContactNotFound);
+        repository.SetExpectedVersion(contact, version);
+        contact.OwnerId = request.OwnerId; contact.UpdatedAt = clock.GetUtcNow();
+        return await SaveAndReturn(contact.Id, ct);
+    }
+
+    /// <summary>Regla 7: un contacto activo no se puede quedar sin próximo paso.</summary>
+    public async Task<Result<ContactDetailDto>> SetNextStepAsync(Guid id, ContactNextStepDto request, CancellationToken ct)
+    {
+        var errors = new FieldErrors();
+        if (!LeadErrors.TryVersion(request.RowVersion, out var version)) errors.Add("rowVersion", "Obligatorio.");
+        var note = errors.Text("nextStepNote", request.NextStepNote, 500);
+        if (errors.Any) return Result<ContactDetailDto>.Failure(errors.ToError());
+        var contact = await repository.GetContactForUpdateAsync(id, ct);
+        if (contact is null) return Result<ContactDetailDto>.Failure(LeadErrors.ContactNotFound);
+        if (!ContactRules.RequiresNextStep(contact)) return Result<ContactDetailDto>.Failure(LeadErrors.Rule("next_step_not_applicable", "Este contacto no está en un estado activo; no lleva próximo paso."));
+        if (request.NextStepAt is null) return Result<ContactDetailDto>.Failure(Errors.Validation("Un contacto activo necesita próximo paso.", new Dictionary<string, string[]> { ["nextStepAt"] = ["Obligatorio."] }));
+        repository.SetExpectedVersion(contact, version);
+        contact.NextStepAt = request.NextStepAt.Value.ToUniversalTime(); contact.NextStepNote = note; contact.UpdatedAt = clock.GetUtcNow();
+        return await SaveAndReturn(contact.Id, ct);
+    }
 
     public async Task<Result<ContactDetailDto>> GetAsync(Guid id, CancellationToken ct) =>
         await repository.GetContactDetailAsync(id, clock.GetUtcNow(), ct) is { } contact ? Result<ContactDetailDto>.Success(contact) : Result<ContactDetailDto>.Failure(LeadErrors.ContactNotFound);
