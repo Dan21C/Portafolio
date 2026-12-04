@@ -50,7 +50,8 @@ public static class ContactRules
         var added = 0;
         while (added < businessDays) { local = local.AddDays(1); if (local.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) added++; }
         var at = local.AddHours(9);
-        return new DateTimeOffset(at, zone.GetUtcOffset(at));
+        // Se devuelve en UTC: es lo que guarda Postgres (timestamptz) y Npgsql no acepta otros desfases.
+        return new DateTimeOffset(at, zone.GetUtcOffset(at)).ToUniversalTime();
     }
 
     /// <summary>America/Bogota (UTC-5, sin horario de verano). Si el sistema no tiene la zona, usa el desfase fijo.</summary>
@@ -63,7 +64,10 @@ public static class ContactRules
     public static bool IsOverdue(Contact contact, DateTimeOffset now) => RequiresNextStep(contact) && contact.NextStepAt is { } next && next <= now;
 
     /// <summary>
-    /// Regla 8: sin respuesta y con el máximo de intentos alcanzado, o con más de la ventana de días desde el primer intento.
+    /// Regla 8: pasa a unresponsive si no ha respondido desde el primer intento, su secuencia ya no tiene pasos
+    /// pendientes y además (a) llegó al máximo de intentos o (b) pasó la ventana de días desde <c>FirstContactAt</c>.
+    /// Mientras queden pasos programados nunca se marca. Si el contacto tiene secuencia, <c>contact.Sequence.Steps</c>
+    /// debe venir cargado; si no viene, se asume que quedan pasos (no se marca).
     /// </summary>
     public static bool ShouldBecomeUnresponsive(Contact contact, CadencePolicy cadence, DateTimeOffset now)
     {
@@ -71,7 +75,17 @@ public static class ContactRules
         if (contact.AttemptsCount == 0) return false;
         var repliedAfterFirstTouch = contact.LastReplyAt is { } reply && (contact.FirstContactAt is null || reply >= contact.FirstContactAt);
         if (repliedAfterFirstTouch) return false;
+        if (HasPendingSequenceSteps(contact)) return false;
         return contact.AttemptsCount >= cadence.MaxAttempts || (contact.FirstContactAt is { } first && first <= now.AddDays(-cadence.WindowDays));
+    }
+
+    /// <summary>True si el contacto está en una secuencia con pasos posteriores a <c>SequenceStep</c> (el último paso ejecutado).</summary>
+    public static bool HasPendingSequenceSteps(Contact contact)
+    {
+        if (contact.SequenceId is null) return false;
+        if (contact.Sequence is null) return true;
+        var done = contact.SequenceStep ?? 0;
+        return contact.Sequence.Steps.Any(step => step.StepOrder > done);
     }
 
     public static ContactStatusHistory MarkUnresponsive(Contact contact, CadencePolicy cadence, DateTimeOffset now) =>

@@ -12,7 +12,8 @@ public sealed class ProjectRequestServiceTests
     [Fact] public async Task Request_rejects_non_positive_attendees() { var result = await Service().CreateAsync(Valid() with { Attendees = 0 }, default); Assert.False(result.Succeeded); Assert.Contains("attendees", result.Error!.Errors!); }
     [Fact] public async Task Request_rejects_honeypot() { var result = await Service().CreateAsync(Valid() with { Website = "spam.example" }, default); Assert.False(result.Succeeded); Assert.Contains("website", result.Error!.Errors!); }
     [Fact] public async Task Status_rejects_invalid_value() { var result = await Service().UpdateStatusAsync(Guid.NewGuid(), new("Unknown", "1"), Guid.NewGuid(), default); Assert.False(result.Succeeded); }
-    private static ProjectRequestService Service(FakeRepository? repo = null) => new(repo ?? new(), new FakeNotifier(), new(20, "2026-08"));
+    private static ProjectRequestService Service(FakeRepository? repo = null) => new(repo ?? new(), new FakeNotifier(), new(20, "2026-08"), new FakeLinker());
+    private sealed class FakeLinker : IProjectRequestContactLinker { public List<Guid> Linked { get; } = []; public Task LinkAsync(Guid projectRequestId, CancellationToken ct) { Linked.Add(projectRequestId); return Task.CompletedTask; } }
     private static CreateProjectRequestDto Valid() => new("Ada", null, "ada@example.com", "+57 300 000 0000", "Bogotá", null, 10, null, true, "2026-08", [new(SolutionId)]);
     private sealed class FakeRepository : IProjectRequestRepository
     {

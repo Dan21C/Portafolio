@@ -10,3 +10,5 @@ public interface IProjectRequestRepository
     Task<ProjectRequestNotificationDto?> GetNotificationAsync(Guid id, CancellationToken ct);
 }
 public interface IProjectRequestNotifier { Task NotifyCreatedAsync(ProjectRequestNotificationDto request, CancellationToken ct); }
+/// <summary>Crea o asocia el contacto de leads de una solicitud nueva. Nunca debe hacer fallar la solicitud.</summary>
+public interface IProjectRequestContactLinker { Task LinkAsync(Guid projectRequestId, CancellationToken ct); }

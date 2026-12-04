@@ -1,0 +1,50 @@
+using APX.Application.Catalog;
+using APX.Domain.Leads;
+
+namespace APX.Application.Leads;
+
+public enum SaveStatus { Saved, Concurrency, DuplicateEmail, DuplicateDomain, DuplicateExternalMessage, ConstraintViolation }
+public enum LeadReference { Source, Segment, Event, Owner, Sequence, Opportunity }
+public sealed record PendingProjectRequest(Guid Id, string RequestNumber, string Name, string? Company, string Email, string Phone, string City, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Persistencia del módulo de leads. Las lecturas devuelven DTOs; las escrituras trabajan con entidades rastreadas
+/// y se confirman todas juntas en <see cref="SaveAsync"/> (una sola transacción).
+/// </summary>
+public interface ILeadsRepository
+{
+    Task<PagedResult<ContactListItemDto>> GetContactsAsync(ContactQuery query, DateTimeOffset now, CancellationToken ct);
+    Task<ContactDetailDto?> GetContactDetailAsync(Guid id, DateTimeOffset now, CancellationToken ct);
+    Task<PagedResult<CompanyListItemDto>> GetCompaniesAsync(CompanyQuery query, CancellationToken ct);
+    Task<CompanyDetailDto?> GetCompanyDetailAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlyList<LeadOwnerDto>> GetOwnersAsync(CancellationToken ct);
+    Task<IReadOnlyList<LeadSourceDto>> GetSourcesAsync(CancellationToken ct);
+    Task<InteractionDto?> GetInteractionAsync(Guid id, CancellationToken ct);
+
+    /// <summary>Contacto rastreado con su empresa, sus interacciones y su secuencia con los pasos.</summary>
+    Task<Contact?> GetContactForUpdateAsync(Guid id, CancellationToken ct);
+    Task<Contact?> FindContactByEmailAsync(string email, CancellationToken ct);
+    Task<Company?> GetCompanyForUpdateAsync(Guid id, CancellationToken ct);
+    Task<Company?> FindCompanyByDomainAsync(string domain, CancellationToken ct);
+    Task<bool> EmailInUseAsync(string email, Guid? exceptContactId, CancellationToken ct);
+    Task<bool> DomainInUseAsync(string domain, Guid? exceptCompanyId, CancellationToken ct);
+    Task<Interaction?> FindInteractionAsync(InteractionChannel channel, string externalMessageId, CancellationToken ct);
+    Task<bool> HasOpenOpportunityAsync(Guid contactId, CancellationToken ct);
+    Task<bool> ExistsAsync(LeadReference reference, Guid id, CancellationToken ct);
+    Task<Guid?> SourceIdAsync(LeadSourceType type, CancellationToken ct);
+    /// <summary>Regla 12: siguiente dueño por round-robin entre usuarios activos con rol Comercial; si no hay, el primer Admin activo.</summary>
+    Task<Guid?> NextOwnerAsync(CancellationToken ct);
+
+    void Add(Contact contact);
+    void Add(Company company);
+    void Add(Interaction interaction);
+    void Add(Opportunity opportunity);
+    void SetExpectedVersion(Contact contact, uint version);
+    void SetExpectedVersion(Company company, uint version);
+    Task<SaveStatus> SaveAsync(CancellationToken ct);
+    /// <summary>Descarta los cambios pendientes (para seguir con el siguiente registro de un lote).</summary>
+    void Reset();
+
+    Task<IReadOnlyList<PendingProjectRequest>> GetRequestsWithoutContactAsync(Guid? requestId, CancellationToken ct);
+    Task LinkRequestAsync(Guid requestId, Guid contactId, CancellationToken ct);
+}

@@ -13,10 +13,7 @@ namespace APX.Infrastructure.Persistence.Configurations;
 /// </summary>
 internal static class SnakeCaseEnum
 {
-    public static IReadOnlyDictionary<TEnum, string> Values<TEnum>() where TEnum : struct, Enum =>
-        Enum.GetValues<TEnum>().ToDictionary(value => value, value =>
-            typeof(TEnum).GetField(value.ToString())!.GetCustomAttribute<JsonStringEnumMemberNameAttribute>()?.Name
-            ?? JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString()));
+    public static IReadOnlyDictionary<TEnum, string> Values<TEnum>() where TEnum : struct, Enum => APX.Domain.Leads.LeadEnum.Values<TEnum>();
 
     public static ValueConverter<TEnum, string> Converter<TEnum>() where TEnum : struct, Enum
     {

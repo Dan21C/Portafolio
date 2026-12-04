@@ -1,0 +1,61 @@
+using APX.Domain.Leads;
+
+namespace APX.Application.Leads;
+
+// Los enums viajan como texto snake_case (ver LeadEnum). Las fechas, en ISO 8601 con desfase.
+
+public sealed record LeadOptions(CadencePolicy Cadence, LeadScoreWeights ScoreWeights, string DefaultPhoneCountryCode = "57");
+
+// Empresas
+public sealed record CompanyInput(string Name, string? LegalName, string? TaxId, string? Domain, string? Industry, string? SizeRange, string? Country, string? State, string? City, string? Website, string? LinkedinUrl, string? IcpFit, IReadOnlyList<string>? Technologies, string? Notes);
+public sealed record UpdateCompanyDto(CompanyInput Company, string RowVersion);
+public sealed record CompanyListItemDto(Guid Id, string Name, string? Domain, string? Industry, string? SizeRange, string? City, string IcpFit, int ContactCount, DateTimeOffset CreatedAt);
+public sealed record CompanyContactDto(Guid Id, string DisplayName, string? Email, string? JobTitle, string LifecycleStatus, int LeadScore);
+public sealed record CompanyDetailDto(Guid Id, string Name, string? LegalName, string? TaxId, string? Domain, string? Industry, string? SizeRange, string? Country, string? State, string? City, string? Website, string? LinkedinUrl, string IcpFit, IReadOnlyList<string> Technologies, string? Notes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<CompanyContactDto> Contacts, string RowVersion);
+public sealed record CompanyQuery(string? Search, string? Industry, string? IcpFit, string Sort = "name", int Page = 1, int PageSize = 20);
+
+// Contactos
+/// <summary>Campos editables del contacto. Para la empresa se usa CompanyId o, si no viene, CompanyName/CompanyDomain (se busca por dominio y si no existe se crea).</summary>
+public sealed record ContactInput(
+    string? FirstName, string? LastName, string? JobTitle, string? Department, string? Seniority, string? DecisionRole,
+    string? Email, string? EmailStatus, int? HunterConfidence, string? Phone, bool HasWhatsapp, bool WhatsappOptIn, string? LinkedinUrl,
+    Guid? CompanyId, string? CompanyName, string? CompanyDomain,
+    string? ConsentStatus, string? ConsentSource, Guid? SourceId, Guid? SegmentId, Guid? EventId, Guid? OwnerId,
+    string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent, string? UtmTerm,
+    DateTimeOffset? NextStepAt, string? NextStepNote, IReadOnlyList<string>? Tags, string? Notes);
+public sealed record UpdateContactDto(ContactInput Contact, string RowVersion);
+public sealed record ChangeContactStatusDto(string Status, string? Reason, DateTimeOffset? NextStepAt, string? NextStepNote, Guid? SequenceId, string RowVersion);
+public sealed record CreateInteractionDto(string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset? OccurredAt, string? ExternalMessageId, Guid? OpportunityId, DateTimeOffset? NextStepAt, string? NextStepNote);
+
+public sealed record ContactQuery(string? Status, Guid? OwnerId, Guid? SegmentId, Guid? EventId, Guid? SourceId, Guid? CompanyId, bool? NeedsReview, bool? Overdue, string? Search, string Sort = "newest", int Page = 1, int PageSize = 20);
+public sealed record ContactListItemDto(Guid Id, string DisplayName, string? Email, string? Phone, string? JobTitle, Guid? CompanyId, string? CompanyName, string LifecycleStatus, string EmailStatus, bool NeedsReview, int LeadScore, Guid? OwnerId, string? OwnerName, Guid? SourceId, string? SourceName, int AttemptsCount, DateTimeOffset? LastContactAt, DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, DateTimeOffset CreatedAt);
+
+public sealed record CompanySummaryDto(Guid Id, string Name, string? Domain, string? Industry, string? SizeRange, string IcpFit);
+public sealed record InteractionDto(Guid Id, string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset OccurredAt, string? ExternalMessageId, Guid? OpportunityId, Guid? UserId, string? UserName, string CreatedByType, string? CreatedByAgent, DateTimeOffset CreatedAt);
+public sealed record StatusHistoryDto(Guid Id, string? FromStatus, string ToStatus, string? Reason, string ChangedByType, Guid? ChangedByUserId, string? ChangedByUserName, string? ChangedByAgent, DateTimeOffset ChangedAt);
+public sealed record OpportunitySummaryDto(Guid Id, string Title, string Stage, string? ServiceType, decimal? EstimatedValue, string Currency, DateOnly? ExpectedCloseDate, DateTimeOffset CreatedAt);
+public sealed record ContactDetailDto(
+    Guid Id, string DisplayName, string? FirstName, string? LastName, string? JobTitle, string? Department, string Seniority, string DecisionRole,
+    string? Email, string EmailStatus, int? HunterConfidence, string? Phone, bool HasWhatsapp, bool WhatsappOptIn, DateTimeOffset? WhatsappOptInAt, string? LinkedinUrl,
+    CompanySummaryDto? Company, string LifecycleStatus, string? DiscardReason, string ConsentStatus, DateTimeOffset? ConsentAt, string? ConsentSource,
+    Guid? SourceId, string? SourceName, Guid? SegmentId, Guid? EventId, Guid? OwnerId, string? OwnerName,
+    string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent, string? UtmTerm,
+    int LeadScore, bool NeedsReview, bool IsBlocked, int AttemptsCount, DateTimeOffset? FirstContactAt, DateTimeOffset? LastContactAt, DateTimeOffset? LastReplyAt,
+    DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, Guid? SequenceId, int? SequenceStep, IReadOnlyList<string> Tags, string? Notes,
+    IReadOnlyList<string> AllowedTransitions, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    IReadOnlyList<InteractionDto> Interactions, IReadOnlyList<StatusHistoryDto> StatusHistory, IReadOnlyList<OpportunitySummaryDto> Opportunities, string RowVersion);
+
+public sealed record InteractionResultDto(InteractionDto Interaction, bool Created, Guid? OpportunityId, ContactDetailDto Contact);
+
+// Catálogos para los formularios
+public sealed record LeadOwnerDto(Guid Id, string DisplayName, IReadOnlyList<string> Roles);
+public sealed record LeadSourceDto(Guid Id, string Type, string Name, string? Detail, string? Campaign);
+public sealed record LeadOptionsDto(IReadOnlyDictionary<string, IReadOnlyList<string>> Enums, IReadOnlyList<LeadSourceDto> Sources, IReadOnlyList<LeadOwnerDto> Owners);
+
+// Alta de contactos desde fuentes automáticas (formulario web, backfill; luego CSV y agentes)
+public sealed record ContactIntake(string? FirstName, string? LastName, string? Email, string? Phone, string? CompanyName, string? CompanyDomain, string? City, string? JobTitle, string ConsentSource, string? NextStepNote);
+public enum IntakeOutcome { Created, Updated, Unchanged }
+public sealed record IntakeResult(Guid ContactId, IntakeOutcome Outcome, bool CompanyCreated);
+
+public sealed record BackfillItem(string RequestNumber, string Email, string Action, Guid? ContactId);
+public sealed record BackfillReport(bool DryRun, int Pending, int Created, int Linked, int Failed, IReadOnlyList<BackfillItem> Items);

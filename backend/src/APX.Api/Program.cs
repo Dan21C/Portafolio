@@ -47,6 +47,11 @@ builder.Services.AddScoped<ProjectRequestService>();
 builder.Services.AddScoped<AdminUserManagementService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(LeadsConfiguration.Load(builder.Configuration));
+builder.Services.AddScoped<APX.Application.Leads.ContactService>();
+builder.Services.AddScoped<APX.Application.Leads.CompanyService>();
+builder.Services.AddScoped<APX.Application.Leads.ContactIntakeService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new DashboardOptions(builder.Configuration.GetValue("Dashboard:LeadAttentionHours",24),builder.Configuration.GetValue("Dashboard:MaxRangeDays",366)));
 builder.Services.AddSingleton(new DataRetentionOptions(builder.Configuration.GetValue("Retention:ConsumedOtpDays",7),builder.Configuration.GetValue("Retention:RevokedSessionDays",30),builder.Configuration.GetValue("Retention:EmailDeliveryDays",180),builder.Configuration.GetValue("Retention:AuditLogDays",730)));
 var authOptions = new AuthOptions(
@@ -78,6 +83,8 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(AdminAuth.ProjectRequestRead, policy => policy.RequireClaim("permission", AdminPermissions.ProjectRequestRead));
     options.AddPolicy(AdminAuth.ProjectRequestWrite, policy => policy.RequireClaim("permission", AdminPermissions.ProjectRequestWrite));
     options.AddPolicy(AdminAuth.UserManagement, policy => policy.RequireClaim("permission", AdminPermissions.UserManage));
+    options.AddPolicy(AdminAuth.LeadsRead, policy => policy.RequireClaim("permission", AdminPermissions.LeadsRead));
+    options.AddPolicy(AdminAuth.LeadsWrite, policy => policy.RequireClaim("permission", AdminPermissions.LeadsWrite));
 });
 builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
 builder.Services.AddRateLimiter(options =>
@@ -120,6 +127,7 @@ app.MapAdminApi();
 app.MapProjectRequestApi();
 app.MapAdminUserApi();
 app.MapDashboardApi();
+app.MapLeadsApi();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("ApxDatabase");
@@ -137,6 +145,18 @@ if (args.Length > 0 && args[0].Equals("bootstrap-admin", StringComparison.Ordina
 if(args.Length>0&&args[0].Equals("cleanup-auth",StringComparison.OrdinalIgnoreCase))
 {
     await using var scope=app.Services.CreateAsyncScope();var db=scope.ServiceProvider.GetRequiredService<APX.Infrastructure.Persistence.ApxDbContext>();var retention=scope.ServiceProvider.GetRequiredService<DataRetentionOptions>();var now=DateTimeOffset.UtcNow;var sessions=await db.AdminSessions.Where(x=>(x.ExpiresAt<now||x.RevokedAt!=null)&&(x.RevokedAt??x.ExpiresAt)<now.AddDays(-retention.RevokedSessionDays)).ExecuteDeleteAsync();var challenges=await db.OtpChallenges.Where(x=>(x.ConsumedAt!=null||x.LockedAt!=null||x.ExpiresAt<now)&&x.CreatedAt<now.AddDays(-retention.ConsumedOtpDays)).ExecuteDeleteAsync();Console.WriteLine($"Auth cleanup completed. Sessions: {sessions}; OTP challenges: {challenges}.");return;
+}
+
+if(args.Length>0&&args[0].Equals("leads-backfill-requests",StringComparison.OrdinalIgnoreCase))
+{
+    // Crea o asocia el contacto de cada solicitud existente sin contacto. Con --dry-run solo informa, sin escribir.
+    var dryRun=args.Any(x=>x.Equals("--dry-run",StringComparison.OrdinalIgnoreCase));
+    await using var scope=app.Services.CreateAsyncScope();
+    var report=await scope.ServiceProvider.GetRequiredService<APX.Application.Leads.ContactIntakeService>().BackfillProjectRequestsAsync(dryRun,default);
+    foreach(var item in report.Items)Console.WriteLine($"{item.RequestNumber}\t{item.Action}{(item.ContactId is {} id?$"\t{id}":"")}");
+    Console.WriteLine($"{(report.DryRun?"[dry-run] ":"")}Solicitudes sin contacto: {report.Pending}. {(report.DryRun?"Crearía":"Creados")}: {report.Created}. {(report.DryRun?"Asociaría":"Asociadas")}: {report.Linked}. Fallidas: {report.Failed}.");
+    if(report.Failed>0)Environment.ExitCode=1;
+    return;
 }
 
 app.Run();

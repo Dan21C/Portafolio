@@ -218,6 +218,43 @@ public sealed class LeadsDomainTests
         Assert.False(ContactRules.ShouldBecomeUnresponsive(replied, cadence, Now));
     }
 
+    private static Sequence FourSteps()
+    {
+        var sequence = new Sequence { Id = Guid.NewGuid(), Name = "Prueba" };
+        foreach (var (order, day) in new[] { (1, 1), (2, 3), (3, 7), (4, 14) })
+            sequence.Steps.Add(new SequenceStep { Id = Guid.NewGuid(), SequenceId = sequence.Id, StepOrder = order, DayOffset = day });
+        return sequence;
+    }
+
+    [Fact]
+    public void Max_attempts_does_not_mark_unresponsive_while_sequence_has_pending_steps()
+    {
+        var cadence = new CadencePolicy();
+        var sequence = FourSteps();
+        var contact = NewContact(LifecycleStatus.InSequence);
+        contact.SequenceId = sequence.Id; contact.Sequence = sequence; contact.SequenceStep = 3;
+        contact.AttemptsCount = 5; contact.FirstContactAt = Now.AddDays(-3);
+        Assert.False(ContactRules.ShouldBecomeUnresponsive(contact, cadence, Now));
+        contact.SequenceStep = 4;
+        Assert.True(ContactRules.ShouldBecomeUnresponsive(contact, cadence, Now));
+    }
+
+    [Fact]
+    public void Window_elapsed_marks_unresponsive_only_when_sequence_is_finished()
+    {
+        var cadence = new CadencePolicy();
+        var sequence = FourSteps();
+        var contact = NewContact(LifecycleStatus.InSequence);
+        contact.SequenceId = sequence.Id; contact.Sequence = sequence; contact.SequenceStep = 2;
+        contact.AttemptsCount = 2; contact.FirstContactAt = Now.AddDays(-15);
+        Assert.False(ContactRules.ShouldBecomeUnresponsive(contact, cadence, Now));
+        contact.SequenceStep = 4;
+        Assert.True(ContactRules.ShouldBecomeUnresponsive(contact, cadence, Now));
+        // Sin la secuencia cargada se asume que quedan pasos: nunca se marca por error.
+        contact.Sequence = null;
+        Assert.False(ContactRules.ShouldBecomeUnresponsive(contact, cadence, Now));
+    }
+
     [Fact]
     public void Whatsapp_requires_number_opt_in_and_not_blocked()
     {
