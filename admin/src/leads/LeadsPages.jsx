@@ -219,6 +219,12 @@ function LeadsBoard() {
     catch (value) { setError(conflictMessage(value)); }
     setRefresh((value) => value + 1);
   };
+  // Al arrastrar cerca de los bordes, el tablero se desplaza para llegar a las columnas que no se ven.
+  const autoScroll = (event) => {
+    if (!dragging) return;
+    const board = event.currentTarget; const { left, right } = board.getBoundingClientRect(); const edge = 80;
+    if (event.clientX > right - edge) board.scrollLeft += 24; else if (event.clientX < left + edge) board.scrollLeft -= 24;
+  };
   const drop = (to) => {
     setOver(''); const contact = dragging; setDragging(null);
     if (!contact || contact.lifecycleStatus === to) return;
@@ -230,9 +236,9 @@ function LeadsBoard() {
     {error && <p className="error">{error}</p>}{notice && <p className="notice">{notice}</p>}
     <LeadFilters filters={filters} setFilters={setFilters} options={options} withStatus={false} withSort={false}/>
     {canWrite && <p className="muted">Arrastra una tarjeta a otra columna para cambiar su estado. Si la transición no es válida, verás el motivo.</p>}
-    <div className={loading ? 'leadBoard loading' : 'leadBoard'}>{lifecycleStatusOrder.map((status) => { const column = columns[status]; return <section key={status} className={over === status ? 'boardColumn over' : 'boardColumn'}
+    <div className={loading ? 'leadBoard loading' : 'leadBoard'} onDragOver={(event) => autoScroll(event)}>{lifecycleStatusOrder.map((status) => { const column = columns[status]; return <section key={status} className={over === status ? 'boardColumn over' : 'boardColumn'}
       onDragOver={(event) => { if (!dragging) return; event.preventDefault(); setOver(status); }} onDragLeave={() => setOver((current) => current === status ? '' : current)} onDrop={(event) => { event.preventDefault(); drop(status); }}>
-      <header><StatusBadge status={status}/><span>{column?.totalItems ?? '…'}</span></header>
+      <div className="boardHead"><StatusBadge status={status}/><span>{column?.totalItems ?? '…'}</span></div>
       {column?.items.map((item) => <article key={item.id} className={item.isOverdue ? 'boardCard overdueCard' : 'boardCard'} draggable={canWrite} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.id); setDragging(item); }} onDragEnd={() => { setDragging(null); setOver(''); }}>
         <button className="boardCardMain" onClick={() => navigate(`/leads/${item.id}`)}><b>{item.displayName}</b><small>{item.companyName || item.email || '—'}</small><small>{item.ownerName || 'Sin asignar'} · {item.leadScore} pts</small>{item.nextStepAt && <small className={item.isOverdue ? 'overdue' : ''}><CalendarClock/>{dateTime(item.nextStepAt)}</small>}</button>
         <QuickActions contact={item} open={quick.open}/>
@@ -380,7 +386,7 @@ function ContactFormPage() {
   };
   if (loading) return <Layout title="Contacto"><div className="content">Cargando…</div></Layout>;
   if (!isNew && !detail) return <Layout title="Contacto"><div className="content"><p className="error">{error || 'Contacto no encontrado.'}</p></div></Layout>;
-  return <Layout title={isNew ? 'Nuevo contacto' : `Editar · ${detail.displayName}`} action={<div className="headerActions"><button onClick={() => navigate(isNew ? '/leads' : `/leads/${id}`)}>Cancelar</button><button className="dark" form="contactForm" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button></div>}><div className="content editor">
+  return <Layout title={isNew ? 'Nuevo contacto' : `Editar · ${detail.displayName}`} action={<div className="headerActions"><button onClick={() => navigate(isNew ? '/leads' : `/leads/${id}`)}>Cancelar</button><button className="dark" form="contactForm" disabled={saving || !!duplicate} title={duplicate ? 'Ya existe un contacto con ese correo' : ''}>{saving ? 'Guardando…' : 'Guardar'}</button></div>}><div className="content editor">
     {error && <p className="error">{error}</p>}
     <form id="contactForm" onSubmit={save} className="stack">
       <section className="formcard"><h2>Persona</h2><div className="fields">
@@ -471,7 +477,7 @@ function ImportPage() {
   const restart = () => { setStep(1); setFile(null); setPreview(null); setResult(null); setError(''); };
   const mappedFields = preview ? preview.fields.filter((field) => mapping[field]) : [];
   const mappingChanged = !!preview && JSON.stringify(mapping) !== JSON.stringify(preview.mapping);
-  return <Layout title="Importar leads"><div className="content editor">
+  return <Layout title="Importar leads"><div className="content editor leadImport">
     <ol className="wizardSteps">{['Archivo y opciones', 'Mapeo y previsualización', 'Resultado'].map((name, index) => <li key={name} className={step === index + 1 ? 'active' : step > index + 1 ? 'done' : ''}>{index + 1}. {name}</li>)}</ol>
     {error && <p className="error">{error}</p>}
     {step === 1 && <section className="formcard"><h2>Archivo</h2><div className="fields">
@@ -493,7 +499,7 @@ function ImportPage() {
         {!!preview.unmappedHeaders.length && <p className="muted">Columnas sin usar: {preview.unmappedHeaders.join(', ')}</p>}
         {mappingChanged && <button onClick={() => runPreview(mapping)} disabled={busy}>Aplicar mapeo y volver a previsualizar</button>}
       </section>
-      <section className="formcard"><h2>Primeras {preview.rows.length} filas</h2><div className="table previewTable"><table><thead><tr><th>Fila</th>{mappedFields.map((field) => <th key={field}>{label(importFieldLabels, field)}</th>)}<th>Avisos</th></tr></thead><tbody>{preview.rows.map((row) => <tr key={row.row} className={row.issues.length ? 'withIssues' : ''}><td>{row.row}</td>{mappedFields.map((field) => <td key={field}>{row.values[field] ?? ''}</td>)}<td>{row.issues.join(' ')}</td></tr>)}</tbody></table></div></section>
+      <section className="formcard"><h2>Primeras {preview.rows.length} filas</h2><div className="table previewTable"><table><thead><tr><th>Fila</th><th>Avisos</th>{mappedFields.map((field) => <th key={field}>{label(importFieldLabels, field)}</th>)}</tr></thead><tbody>{preview.rows.map((row) => <tr key={row.row} className={row.issues.length ? 'withIssues' : ''}><td>{row.row}</td><td className="issuesCell">{row.issues.join(' ') || '—'}</td>{mappedFields.map((field) => <td key={field}>{row.values[field] ?? ''}</td>)}</tr>)}</tbody></table></div></section>
       <div className="headerActions"><button onClick={restart}>Volver</button><button className="dark" disabled={busy || mappingChanged || !mapping.email} title={mappingChanged ? 'Aplica el mapeo antes de importar' : !mapping.email ? 'Elige la columna del correo' : ''} onClick={confirmImport}>{busy ? 'Importando…' : `Importar ${preview.totalRows} filas`}</button></div>
     </>}
     {step === 3 && result && <section className="formcard"><h2>Resultado · {result.fileName}</h2>
@@ -511,6 +517,13 @@ function MyPendingPage() {
   const navigate = useNavigate(); const [result, setResult] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [refresh, setRefresh] = useState(0);
   const quick = useQuickActions(() => setRefresh((value) => value + 1));
   useEffect(() => { let active = true; Promise.resolve().then(() => { if (active) setLoading(true); return leadsRepository.getPending(true); }).then((value) => { if (active) { setResult(value); setError(''); } }).catch((value) => { if (active) setError(apiMessage(value)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [refresh]);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Se ordena del más vencido al más próximo: los de hoy quedan al final, así que hay que poder traer las páginas siguientes.
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try { const next = await leadsRepository.getPending(true, result.page + 1); setResult((current) => ({ ...next, items: [...current.items, ...next.items.filter((item) => !current.items.some((existing) => existing.id === item.id))] })); }
+    catch (value) { setError(apiMessage(value)); } finally { setLoadingMore(false); }
+  };
   const groups = useMemo(() => { const items = result?.items ?? []; return [['Vencidos', items.filter((item) => item.isOverdue)], ['Para hoy', items.filter((item) => !item.isOverdue)]]; }, [result]);
   return <Layout title="Mis pendientes" action={<div className="headerActions"><button onClick={() => setRefresh((value) => value + 1)}>Actualizar</button></div>}><div className="content">
     {error && <p className="error">{error}</p>}
@@ -521,7 +534,7 @@ function MyPendingPage() {
         <span className={item.isOverdue ? 'overdue' : ''}>{dateTime(item.nextStepAt)}<small className="muted">{item.nextStepNote ?? ''}</small></span>
         <QuickActions contact={item} open={quick.open}/>
       </div>)}</section>)}
-    {result && result.totalItems > result.items.length && <p className="muted">Mostrando {result.items.length} de {result.totalItems}.</p>}
+    {result && result.totalItems > result.items.length && <div className="pagination"><span className="muted">Mostrando {result.items.length} de {result.totalItems}.</span><button disabled={loadingMore} onClick={loadMore}>{loadingMore ? 'Cargando…' : 'Cargar más'}</button></div>}
     {quick.dialog}
   </div></Layout>;
 }
