@@ -1,10 +1,11 @@
 using System.Net.Mail;
 using APX.Application.Catalog;
+using APX.Application.Authentication;
 using APX.Application.Common;
 namespace APX.Application.AdminUsers;
 public sealed class AdminUserManagementService(IAdminUserManagementRepository repository, IAdminInvitationSender invitations)
 {
-    private static readonly string[] Roles = ["Admin", "Editor", "Viewer"];
+    private static readonly string[] Roles = ["Admin", "Editor", "Viewer", AdminPermissions.SalesRole];
     public async Task<Result<PagedResult<AdminUserListDto>>> GetAsync(AdminUserListQuery q, CancellationToken ct) { var e = new Dictionary<string,string[]>(); if (q.Page < 1) e["page"]=["Must be at least 1."]; if (q.PageSize is < 1 or > 100) e["pageSize"]=["Must be between 1 and 100."]; if (!string.IsNullOrWhiteSpace(q.Role) && !ValidRole(q.Role)) e["role"]=["Invalid role."]; if (!string.IsNullOrWhiteSpace(q.Status) && q.Status is not ("Active" or "Disabled")) e["status"]=["Invalid status."]; return e.Count > 0 ? Result<PagedResult<AdminUserListDto>>.Failure(Errors.Validation("Invalid query.",e)) : Result<PagedResult<AdminUserListDto>>.Success(await repository.GetAsync(q,ct)); }
     public async Task<Result<AdminUserDetailDto>> GetByIdAsync(Guid id,CancellationToken ct){var value=await repository.GetByIdAsync(id,ct);return value is null?Result<AdminUserDetailDto>.Failure(Errors.NotFound("user_not_found","Admin user was not found.")):Result<AdminUserDetailDto>.Success(value);}
     public async Task<Result<CreateAdminUserResultDto>> CreateAsync(CreateAdminUserDto request,Guid actorId,CancellationToken ct){var errors=Validate(request.DisplayName,request.Email,request.Role,true);if(errors.Count>0)return Result<CreateAdminUserResultDto>.Failure(Errors.Validation("Review the user fields.",errors));var normalized=request with{DisplayName=request.DisplayName.Trim(),Email=request.Email.Trim().ToLowerInvariant(),Role=CanonicalRole(request.Role)};if(await repository.EmailExistsAsync(normalized.Email,ct))return Result<CreateAdminUserResultDto>.Failure(Errors.Conflict("admin_email_conflict","An admin user with this email already exists."));var created=await repository.CreateAsync(normalized,actorId,ct);if(!created.Succeeded)return Result<CreateAdminUserResultDto>.Failure(created.Error!);var sent=await invitations.SendAsync(created.Value!,ct);return Result<CreateAdminUserResultDto>.Success(new(created.Value!,sent));}
