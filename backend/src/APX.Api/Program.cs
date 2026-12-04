@@ -51,6 +51,8 @@ builder.Services.AddSingleton(LeadsConfiguration.Load(builder.Configuration));
 builder.Services.AddScoped<APX.Application.Leads.ContactService>();
 builder.Services.AddScoped<APX.Application.Leads.CompanyService>();
 builder.Services.AddScoped<APX.Application.Leads.ContactIntakeService>();
+builder.Services.AddSingleton(LeadsConfiguration.LoadHunterImport(builder.Configuration));
+builder.Services.AddScoped<APX.Application.Leads.Import.HunterImportService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new DashboardOptions(builder.Configuration.GetValue("Dashboard:LeadAttentionHours",24),builder.Configuration.GetValue("Dashboard:MaxRangeDays",366)));
 builder.Services.AddSingleton(new DataRetentionOptions(builder.Configuration.GetValue("Retention:ConsumedOtpDays",7),builder.Configuration.GetValue("Retention:RevokedSessionDays",30),builder.Configuration.GetValue("Retention:EmailDeliveryDays",180),builder.Configuration.GetValue("Retention:AuditLogDays",730)));

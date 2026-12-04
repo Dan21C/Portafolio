@@ -1229,6 +1229,16 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("linkedin_url");
 
+                    b.Property<bool>("MarketingConsent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("marketing_consent");
+
+                    b.Property<DateTimeOffset?>("MarketingConsentAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("marketing_consent_at");
+
                     b.Property<bool>("NeedsReview")
                         .HasColumnType("boolean")
                         .HasColumnName("needs_review");

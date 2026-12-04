@@ -306,4 +306,35 @@ public sealed class LeadsDomainTests
         contact.LifecycleStatus = LifecycleStatus.DoNotContact;
         Assert.Equal(0, new LeadScoringService(scoring).Calculate(contact, null, new LeadInterest(true, false, false)));
     }
+
+    // Base legal para secuencias de correo
+
+    [Fact]
+    public void Sequences_require_marketing_consent_or_legitimate_interest()
+    {
+        var cadence = new CadencePolicy();
+        var contact = NewContact();
+        contact.ConsentStatus = ConsentStatus.OptedIn; // autorizó atender su solicitud, no correos comerciales
+        Assert.False(ContactRules.IsEligibleForSequence(contact, cadence));
+
+        contact.MarketingConsent = true;
+        Assert.True(ContactRules.IsEligibleForSequence(contact, cadence));
+
+        contact.MarketingConsent = false; contact.ConsentStatus = ConsentStatus.LegitimateInterest;
+        Assert.True(ContactRules.IsEligibleForSequence(contact, cadence));
+
+        contact.ConsentStatus = ConsentStatus.OptedOut; contact.MarketingConsent = true;
+        Assert.False(ContactRules.IsEligibleForSequence(contact, cadence));
+    }
+
+    [Fact]
+    public void Unsubscribe_clears_marketing_consent()
+    {
+        var contact = NewContact(LifecycleStatus.Contacted);
+        contact.MarketingConsent = true; contact.MarketingConsentAt = Now;
+        ContactRules.ApplyInteraction(contact, Touch(InteractionDirection.Inbound, InteractionOutcome.UnsubscribeRequest), User, Now);
+        Assert.False(contact.MarketingConsent);
+        Assert.Null(contact.MarketingConsentAt);
+        Assert.False(ContactRules.HasMarketingBasis(contact));
+    }
 }

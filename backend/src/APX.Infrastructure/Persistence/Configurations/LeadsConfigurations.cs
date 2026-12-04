@@ -61,6 +61,7 @@ public sealed class ContactConfiguration : IEntityTypeConfiguration<Contact>
         b.OptText(x => x.LinkedinUrl, "linkedin_url", 500);
         b.SnakeEnum(x => x.LifecycleStatus, "lifecycle_status", t); b.OptText(x => x.DiscardReason, "discard_reason", 500);
         b.SnakeEnum(x => x.ConsentStatus, "consent_status", t); b.Time(x => x.ConsentAt, "consent_at"); b.OptText(x => x.ConsentSource, "consent_source", 200);
+        b.Property(x => x.MarketingConsent).HasColumnName("marketing_consent").HasDefaultValue(false); b.Time(x => x.MarketingConsentAt, "marketing_consent_at");
         b.Property(x => x.SourceId).HasColumnName("source_id"); b.Property(x => x.SegmentId).HasColumnName("segment_id"); b.Property(x => x.EventId).HasColumnName("event_id");
         b.OptText(x => x.UtmSource, "utm_source", 200); b.OptText(x => x.UtmMedium, "utm_medium", 200); b.OptText(x => x.UtmCampaign, "utm_campaign", 200); b.OptText(x => x.UtmContent, "utm_content", 200); b.OptText(x => x.UtmTerm, "utm_term", 200);
         b.Property(x => x.OwnerId).HasColumnName("owner_id"); b.Property(x => x.LeadScore).HasColumnName("lead_score"); b.Property(x => x.NeedsReview).HasColumnName("needs_review");

@@ -22,7 +22,7 @@ public sealed record ContactInput(
     Guid? CompanyId, string? CompanyName, string? CompanyDomain,
     string? ConsentStatus, string? ConsentSource, Guid? SourceId, Guid? SegmentId, Guid? EventId, Guid? OwnerId,
     string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent, string? UtmTerm,
-    DateTimeOffset? NextStepAt, string? NextStepNote, IReadOnlyList<string>? Tags, string? Notes);
+    DateTimeOffset? NextStepAt, string? NextStepNote, IReadOnlyList<string>? Tags, string? Notes, bool? MarketingConsent = null);
 public sealed record UpdateContactDto(ContactInput Contact, string RowVersion);
 public sealed record ChangeContactStatusDto(string Status, string? Reason, DateTimeOffset? NextStepAt, string? NextStepNote, Guid? SequenceId, string RowVersion);
 public sealed record CreateInteractionDto(string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset? OccurredAt, string? ExternalMessageId, Guid? OpportunityId, DateTimeOffset? NextStepAt, string? NextStepNote);
@@ -37,7 +37,7 @@ public sealed record OpportunitySummaryDto(Guid Id, string Title, string Stage, 
 public sealed record ContactDetailDto(
     Guid Id, string DisplayName, string? FirstName, string? LastName, string? JobTitle, string? Department, string Seniority, string DecisionRole,
     string? Email, string EmailStatus, int? HunterConfidence, string? Phone, bool HasWhatsapp, bool WhatsappOptIn, DateTimeOffset? WhatsappOptInAt, string? LinkedinUrl,
-    CompanySummaryDto? Company, string LifecycleStatus, string? DiscardReason, string ConsentStatus, DateTimeOffset? ConsentAt, string? ConsentSource,
+    CompanySummaryDto? Company, string LifecycleStatus, string? DiscardReason, string ConsentStatus, DateTimeOffset? ConsentAt, string? ConsentSource, bool MarketingConsent, DateTimeOffset? MarketingConsentAt,
     Guid? SourceId, string? SourceName, Guid? SegmentId, Guid? EventId, Guid? OwnerId, string? OwnerName,
     string? UtmSource, string? UtmMedium, string? UtmCampaign, string? UtmContent, string? UtmTerm,
     int LeadScore, bool NeedsReview, bool IsBlocked, int AttemptsCount, DateTimeOffset? FirstContactAt, DateTimeOffset? LastContactAt, DateTimeOffset? LastReplyAt,
@@ -53,9 +53,26 @@ public sealed record LeadSourceDto(Guid Id, string Type, string Name, string? De
 public sealed record LeadOptionsDto(IReadOnlyDictionary<string, IReadOnlyList<string>> Enums, IReadOnlyList<LeadSourceDto> Sources, IReadOnlyList<LeadOwnerDto> Owners);
 
 // Alta de contactos desde fuentes automáticas (formulario web, backfill; luego CSV y agentes)
-public sealed record ContactIntake(string? FirstName, string? LastName, string? Email, string? Phone, string? CompanyName, string? CompanyDomain, string? City, string? JobTitle, string ConsentSource, string? NextStepNote);
+public sealed record ContactIntake(string? FirstName, string? LastName, string? Email, string? Phone, string? CompanyName, string? CompanyDomain, string? City, string? JobTitle, string ConsentSource, string? NextStepNote)
+{
+    /// <summary>Solo true si el formulario trae la casilla explícita "acepto recibir información comercial" marcada.</summary>
+    public bool MarketingConsent { get; init; }
+}
 public enum IntakeOutcome { Created, Updated, Unchanged }
 public sealed record IntakeResult(Guid ContactId, IntakeOutcome Outcome, bool CompanyCreated);
 
 public sealed record BackfillItem(string RequestNumber, string Email, string Action, Guid? ContactId);
 public sealed record BackfillReport(bool DryRun, int Pending, int Created, int Linked, int Failed, IReadOnlyList<BackfillItem> Items);
+
+// Importación CSV de Hunter
+public sealed record HunterImportRequest(string FileName, byte[] Content, IReadOnlyDictionary<string, string?>? Mapping, Guid? SourceId, Guid? SegmentId, Guid? EventId, string? ConsentStatus);
+public sealed record ImportPreviewRowDto(int Row, IReadOnlyDictionary<string, string?> Values, IReadOnlyList<string> Issues);
+public sealed record ImportPreviewDto(
+    string FileName, int TotalRows, string Delimiter, IReadOnlyList<string> Headers, IReadOnlyDictionary<string, string?> Mapping,
+    IReadOnlyList<string> UnmappedHeaders, IReadOnlyList<string> Fields, IReadOnlyList<ImportPreviewRowDto> Rows, IReadOnlyList<string> Warnings, int MaxRows);
+/// <summary>Detalle de una fila omitida o con error. Result: "skipped" o "error".</summary>
+public sealed record ImportRowIssue(int Row, string? Email, string Result, string Reason);
+public sealed record ImportCounts(int TotalRows, int Created, int Updated, int Skipped, int Errors);
+public sealed record ImportBatchDto(
+    Guid Id, string FileName, string Status, Guid SourceId, string? SourceName, Guid? SegmentId, Guid? EventId, Guid? CreatedBy, string? CreatedByName,
+    int TotalRows, int CreatedCount, int UpdatedCount, int SkippedCount, int ErrorCount, IReadOnlyList<ImportRowIssue> Issues, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);

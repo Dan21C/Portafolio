@@ -56,6 +56,9 @@ public sealed class Contact : IAuditable, ISoftDeletable
     public ConsentStatus ConsentStatus { get; set; } = ConsentStatus.Unknown;
     public DateTimeOffset? ConsentAt { get; set; }
     public string? ConsentSource { get; set; }
+    /// <summary>Autorización explícita para recibir información comercial (casilla aparte). Distinto de <see cref="ConsentStatus"/>, que cubre atender una solicitud.</summary>
+    public bool MarketingConsent { get; set; }
+    public DateTimeOffset? MarketingConsentAt { get; set; }
     public Guid? SourceId { get; set; }
     public LeadSource? Source { get; set; }
     public Guid? SegmentId { get; set; }

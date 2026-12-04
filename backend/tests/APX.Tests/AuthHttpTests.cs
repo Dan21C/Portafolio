@@ -58,6 +58,25 @@ public sealed class AuthHttpTests
         await using var factory=new AuthApiFactory(role);using var client=factory.CreateClient(new(){HandleCookies=true});Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/v1/admin/dashboard")).StatusCode);var requested=await(await client.PostAsJsonAsync("/api/v1/auth/otp/request",new{channel="email",destination=factory.Auth.User.Email})).Content.ReadFromJsonAsync<OtpChallengeDto>();await client.PostAsJsonAsync("/api/v1/auth/otp/verify",new{challengeId=requested!.ChallengeId,code=factory.Email.Code});Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/api/v1/admin/dashboard")).StatusCode);Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("/api/v1/admin/dashboard?dateFrom=2026-08-18T00:00:00Z&dateTo=2026-08-17T00:00:00Z")).StatusCode);
     }
 
+    [Theory] [InlineData("Admin", HttpStatusCode.OK)] [InlineData("Viewer", HttpStatusCode.Forbidden)]
+    public async Task Hunter_preview_accepts_multipart_csv_for_leads_writers(string role, HttpStatusCode expected)
+    {
+        await using var factory = new AuthApiFactory(role); using var client = factory.CreateClient(new() { HandleCookies = true });
+        HttpRequestMessage Preview()
+        {
+            var form = new MultipartFormDataContent { { new ByteArrayContent(HunterImportUnitTests.Sample("http")), "file", "hunter.csv" }, { new StringContent("{\"email\":\"Email address\"}"), "mapping" } };
+            var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/leads/imports/hunter/preview") { Content = form }; request.Headers.Add("Origin", "http://localhost:5174");
+            return request;
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Preview())).StatusCode);
+        var requested = await (await client.PostAsJsonAsync("/api/v1/auth/otp/request", new { channel = "email", destination = factory.Auth.User.Email })).Content.ReadFromJsonAsync<OtpChallengeDto>();
+        await client.PostAsJsonAsync("/api/v1/auth/otp/verify", new { challengeId = requested!.ChallengeId, code = factory.Email.Code });
+        var response = await client.SendAsync(Preview());
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(expected == response.StatusCode, $"{(int)response.StatusCode}: {body}");
+        if (expected == HttpStatusCode.OK) { Assert.Contains("\"totalRows\":10", body); Assert.Contains("\"email\":\"Email address\"", body); }
+    }
+
     private sealed class AuthApiFactory : WebApplicationFactory<Program>
     {
         public FakeAuthRepository Auth { get; } = new(); public CapturingEmailSender Email { get; } = new();

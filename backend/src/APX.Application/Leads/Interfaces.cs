@@ -32,6 +32,8 @@ public interface ILeadsRepository
     Task<bool> HasOpenOpportunityAsync(Guid contactId, CancellationToken ct);
     Task<bool> ExistsAsync(LeadReference reference, Guid id, CancellationToken ct);
     Task<Guid?> SourceIdAsync(LeadSourceType type, CancellationToken ct);
+    /// <summary>Regla 12 para lotes: candidatos en el orden en que les toca recibir (el primero es el siguiente).</summary>
+    Task<IReadOnlyList<Guid>> OwnerRotationAsync(CancellationToken ct);
     /// <summary>Regla 12: siguiente dueño por round-robin entre usuarios activos con rol Comercial; si no hay, el primer Admin activo.</summary>
     Task<Guid?> NextOwnerAsync(CancellationToken ct);
 
@@ -44,6 +46,11 @@ public interface ILeadsRepository
     Task<SaveStatus> SaveAsync(CancellationToken ct);
     /// <summary>Descarta los cambios pendientes (para seguir con el siguiente registro de un lote).</summary>
     void Reset();
+
+    Task AddImportBatchAsync(ImportBatch batch, CancellationToken ct);
+    Task CompleteImportBatchAsync(Guid id, ImportBatchStatus status, ImportCounts counts, string issuesJson, DateTimeOffset now, CancellationToken ct);
+    Task<ImportBatchDto?> GetImportBatchAsync(Guid id, CancellationToken ct);
+    Task<IReadOnlyList<ImportBatchDto>> GetImportBatchesAsync(int limit, CancellationToken ct);
 
     Task<IReadOnlyList<PendingProjectRequest>> GetRequestsWithoutContactAsync(Guid? requestId, CancellationToken ct);
     Task LinkRequestAsync(Guid requestId, Guid contactId, CancellationToken ct);

@@ -50,6 +50,7 @@ public sealed class ContactIntakeService(ILeadsRepository repository, ContactSer
                 Id = Guid.NewGuid(), FirstName = firstName, LastName = lastName, Email = email, Phone = phone, JobTitle = Clean(intake.JobTitle, 200),
                 Company = company, CompanyId = company?.Id, LifecycleStatus = LifecycleStatus.New,
                 ConsentStatus = ConsentStatus.OptedIn, ConsentAt = now, ConsentSource = intake.ConsentSource,
+                MarketingConsent = intake.MarketingConsent, MarketingConsentAt = intake.MarketingConsent ? now : null,
                 SourceId = await repository.SourceIdAsync(sourceType, ct), OwnerId = await repository.NextOwnerAsync(ct),
                 NextStepAt = now, NextStepNote = Clean(intake.NextStepNote, 500), CreatedAt = now, UpdatedAt = now,
             };
@@ -65,6 +66,7 @@ public sealed class ContactIntakeService(ILeadsRepository repository, ContactSer
             if (contact.CompanyId is null && company is not null) { contact.Company = company; contact.CompanyId = company.Id; changed = true; }
             // Pidió algo por el formulario: queda autorizado, salvo que haya retirado el consentimiento (regla 3).
             if (contact.ConsentStatus is ConsentStatus.Unknown or ConsentStatus.LegitimateInterest) { contact.ConsentStatus = ConsentStatus.OptedIn; contact.ConsentAt = now; contact.ConsentSource = intake.ConsentSource; changed = true; }
+            if (intake.MarketingConsent && !contact.MarketingConsent && !ContactRules.IsBlocked(contact)) { contact.MarketingConsent = true; contact.MarketingConsentAt = now; changed = true; }
             if (contact.OwnerId is null) { contact.OwnerId = await repository.NextOwnerAsync(ct); changed = true; }
             if (ContactRules.RequiresNextStep(contact) && contact.NextStepAt is null) { contact.NextStepAt = now; contact.NextStepNote ??= Clean(intake.NextStepNote, 500); changed = true; }
             if (changed) contact.UpdatedAt = now;

@@ -273,6 +273,12 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
                 if (contact.LifecycleStatus != LifecycleStatus.DoNotContact) ContactLifecycle.ChangeStatus(contact, LifecycleStatus.DoNotContact, actor, now, "Retiró el consentimiento");
             }
         }
+        if (input.MarketingConsent is { } marketing && marketing != contact.MarketingConsent)
+        {
+            if (marketing && ContactRules.IsBlocked(contact)) return Errors.Validation("El contacto pidió no ser contactado.", new Dictionary<string, string[]> { ["marketingConsent"] = ["No se puede marcar en un contacto bloqueado."] });
+            contact.MarketingConsent = marketing; contact.MarketingConsentAt = marketing ? now : null;
+        }
+        if (contact.ConsentStatus == ConsentStatus.OptedOut) { contact.MarketingConsent = false; contact.MarketingConsentAt = null; }
         contact.SourceId = input.SourceId ?? contact.SourceId; contact.SegmentId = input.SegmentId; contact.EventId = input.EventId;
         if (input.OwnerId is not null) contact.OwnerId = input.OwnerId;
         contact.UtmSource = utm.Source; contact.UtmMedium = utm.Medium; contact.UtmCampaign = utm.Campaign; contact.UtmContent = utm.Content; contact.UtmTerm = utm.Term;

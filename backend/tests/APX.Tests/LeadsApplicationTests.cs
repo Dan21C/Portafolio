@@ -48,7 +48,7 @@ public sealed class LeadsApplicationUnitTests
 }
 
 /// <summary>Casos de uso de leads contra un Postgres real (APX_TEST_CONNECTION_STRING): deduplicación, efectos de interacciones, idempotencia y round-robin.</summary>
-public sealed class LeadsApplicationTests
+public sealed partial class LeadsApplicationTests
 {
     private static string ConnectionString => Environment.GetEnvironmentVariable("APX_TEST_CONNECTION_STRING")!;
     private static readonly LeadOptions Options = new(new CadencePolicy(), new LeadScoreWeights());

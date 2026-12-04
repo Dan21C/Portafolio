@@ -3,6 +3,7 @@ using APX.Application.Catalog;
 using APX.Application.Leads;
 using APX.Domain.Admin;
 using APX.Domain.Leads;
+using APX.Application.Leads.Import;
 using APX.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -65,7 +66,7 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
             c.Id, c.DisplayName, c.FirstName, c.LastName, c.JobTitle, LeadEnum.Text(c.Department), LeadEnum.Text(c.Seniority), LeadEnum.Text(c.DecisionRole),
             c.Email, LeadEnum.Text(c.EmailStatus), c.HunterConfidence, c.Phone, c.HasWhatsapp, c.WhatsappOptIn, c.WhatsappOptInAt, c.LinkedinUrl,
             c.Company is { } company ? new CompanySummaryDto(company.Id, company.Name, company.Domain, LeadEnum.Text(company.Industry), LeadEnum.Text(company.SizeRange), LeadEnum.Text(company.IcpFit)) : null,
-            LeadEnum.Text(c.LifecycleStatus), c.DiscardReason, LeadEnum.Text(c.ConsentStatus), c.ConsentAt, c.ConsentSource,
+            LeadEnum.Text(c.LifecycleStatus), c.DiscardReason, LeadEnum.Text(c.ConsentStatus), c.ConsentAt, c.ConsentSource, c.MarketingConsent, c.MarketingConsentAt,
             c.SourceId, c.Source?.Name, c.SegmentId, c.EventId, c.OwnerId, c.Owner?.DisplayName,
             c.UtmSource, c.UtmMedium, c.UtmCampaign, c.UtmContent, c.UtmTerm,
             c.LeadScore, c.NeedsReview, ContactRules.IsBlocked(c), c.AttemptsCount, c.FirstContactAt, c.LastContactAt, c.LastReplyAt,
@@ -145,6 +146,15 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
     public async Task<Guid?> SourceIdAsync(LeadSourceType type, CancellationToken ct) =>
         await db.LeadSources.Where(x => x.Type == type).OrderBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
 
+    public async Task<IReadOnlyList<Guid>> OwnerRotationAsync(CancellationToken ct)
+    {
+        var candidates = await ActiveUsersInRole(AdminPermissions.SalesRole, ct);
+        if (candidates.Count == 0) return (await ActiveUsersInRole("Admin", ct)).Take(1).ToList();
+        if (await NextOwnerAsync(ct) is not { } next) return candidates;
+        var start = candidates.IndexOf(next);
+        return candidates.Skip(start).Concat(candidates.Take(start)).ToList();
+    }
+
     public async Task<Guid?> NextOwnerAsync(CancellationToken ct)
     {
         var candidates = await ActiveUsersInRole(AdminPermissions.SalesRole, ct);
@@ -208,6 +218,31 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
     }
 
     public void Reset() => db.ChangeTracker.Clear();
+
+    public async Task AddImportBatchAsync(ImportBatch batch, CancellationToken ct)
+    {
+        db.ImportBatches.Add(batch);
+        await db.SaveChangesAsync(ct);
+        db.Entry(batch).State = EntityState.Detached;
+    }
+
+    public Task CompleteImportBatchAsync(Guid id, ImportBatchStatus status, ImportCounts counts, string issuesJson, DateTimeOffset now, CancellationToken ct) =>
+        db.ImportBatches.Where(x => x.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.Status, status).SetProperty(x => x.TotalRows, counts.TotalRows).SetProperty(x => x.CreatedCount, counts.Created)
+            .SetProperty(x => x.UpdatedCount, counts.Updated).SetProperty(x => x.SkippedCount, counts.Skipped).SetProperty(x => x.ErrorCount, counts.Errors)
+            .SetProperty(x => x.Errors, issuesJson).SetProperty(x => x.UpdatedAt, now), ct);
+
+    public async Task<ImportBatchDto?> GetImportBatchAsync(Guid id, CancellationToken ct) =>
+        (await ImportBatchQuery().Where(x => x.Id == id).ToListAsync(ct)).Select(x => ToDto(x, withIssues: true)).SingleOrDefault();
+
+    public async Task<IReadOnlyList<ImportBatchDto>> GetImportBatchesAsync(int limit, CancellationToken ct) =>
+        (await ImportBatchQuery().OrderByDescending(x => x.CreatedAt).Take(limit).ToListAsync(ct)).Select(x => ToDto(x, withIssues: false)).ToList();
+
+    private IQueryable<ImportBatch> ImportBatchQuery() => db.ImportBatches.AsNoTracking().Include(x => x.Source).Include(x => x.CreatedByUser);
+
+    private static ImportBatchDto ToDto(ImportBatch x, bool withIssues) => new(
+        x.Id, x.FileName, LeadEnum.Text(x.Status), x.SourceId, x.Source?.Name, x.SegmentId, x.EventId, x.CreatedBy, x.CreatedByUser?.DisplayName,
+        x.TotalRows, x.CreatedCount, x.UpdatedCount, x.SkippedCount, x.ErrorCount, withIssues ? ImportIssuesJson.Read(x.Errors) : [], x.CreatedAt, x.UpdatedAt);
 
     public async Task<IReadOnlyList<PendingProjectRequest>> GetRequestsWithoutContactAsync(Guid? requestId, CancellationToken ct)
     {

@@ -30,9 +30,12 @@ public static class ContactRules
             ContactLifecycle.Force(contact, LifecycleStatus.Discarded, actor, now, "Correo inválido");
     }
 
-    /// <summary>Regla 9.</summary>
+    /// <summary>Base legal para correos comerciales: autorización explícita (marketing_consent) o interés legítimo.</summary>
+    public static bool HasMarketingBasis(Contact contact) => !IsBlocked(contact) && (contact.MarketingConsent || contact.ConsentStatus == ConsentStatus.LegitimateInterest);
+
+    /// <summary>Regla 9, más la base legal para correos comerciales.</summary>
     public static bool IsEligibleForSequence(Contact contact, CadencePolicy cadence) =>
-        contact.DeletedAt is null && !IsBlocked(contact) && contact.EmailStatus == EmailStatus.Valid && !string.IsNullOrWhiteSpace(contact.Email)
+        contact.DeletedAt is null && !IsBlocked(contact) && HasMarketingBasis(contact) && contact.EmailStatus == EmailStatus.Valid && !string.IsNullOrWhiteSpace(contact.Email)
         && contact.LifecycleStatus is LifecycleStatus.New or LifecycleStatus.InSequence && contact.AttemptsCount < cadence.MaxAttempts;
 
     /// <summary>Regla 10.</summary>
@@ -121,6 +124,7 @@ public static class ContactRules
             contact.ConsentAt = now;
             contact.ConsentSource = $"unsubscribe:{interaction.Channel.ToString().ToLowerInvariant()}";
             contact.WhatsappOptIn = false;
+            contact.MarketingConsent = false; contact.MarketingConsentAt = null;
             if (contact.LifecycleStatus != LifecycleStatus.DoNotContact) ContactLifecycle.Force(contact, LifecycleStatus.DoNotContact, actor, now, "Pidió no ser contactado");
             return false;
         }
