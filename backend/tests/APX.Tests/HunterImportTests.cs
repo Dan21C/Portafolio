@@ -153,6 +153,47 @@ public sealed class HunterImportUnitTests
         Assert.Contains(preview.Warnings, x => x.Contains("correo"));
     }
 
+    internal static byte[] Sheet(string run) => Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "apx-sheet-sample.csv")).Replace("{run}", run));
+
+    [Fact]
+    public void Detects_apx_sheet_profile_and_ignores_the_example_row()
+    {
+        var preview = Service().Preview("hoja.csv", Sheet("x"), null).Value!;
+        Assert.Equal("apx_sheet", preview.Profile);
+        Assert.Equal((7, 1), (preview.TotalRows, preview.IgnoredRows));
+        Assert.Equal("Correo", preview.Mapping["email"]);
+        Assert.Equal("Ciudad / país", preview.Mapping["city_country"]);
+        Assert.Equal("Evento relacionado", preview.Mapping["event_name"]);
+        Assert.Empty(preview.UnmappedHeaders);
+        Assert.Equal(3, preview.Rows[0].Row); // la fila 2 (ejemplo) no aparece
+        Assert.Contains(preview.Rows[6].Issues, x => x.Contains("Estado no reconocido"));
+        Assert.Equal("hunter", Service().Preview("hunter.csv", Sample("x"), null).Value!.Profile);
+        Assert.Equal("apx_sheet", Service().Preview("hunter.csv", Sample("x"), null, "apx_sheet").Value!.Profile); // el parámetro manda
+        Assert.False(Service().Preview("hoja.csv", Sheet("x"), null, "excel").Succeeded);
+    }
+
+    [Theory]
+    [InlineData("Laura Martínez Ruiz", "Laura", "Martínez Ruiz")]
+    [InlineData("Pedro", "Pedro", null)]
+    [InlineData("  Ana   María  López ", "Ana", "María  López")]
+    public void Apx_sheet_splits_first_word_as_first_name(string name, string first, string? last) =>
+        Assert.Equal((first, last), HunterImportService.SplitFirstWord(name));
+
+    [Fact]
+    public void Maps_apx_sheet_list_values()
+    {
+        var o = HunterImportOptions.Default;
+        Assert.Equal([Industry.Tourism, Industry.Retail, Industry.BankingInsurance, Industry.BtlAgency, Industry.GovernmentGuild, Industry.Education, Industry.Technology, Industry.ConsumerGoods, Industry.Other],
+            new[] { "Turismo", "Retail", "Banca y seguros", "Agencia BTL", "Gobierno y gremios", "Educación", "Tecnología", "Consumo masivo", "Otro" }.Select(x => HunterValues.Industry(x, o)!.Value));
+        Assert.Equal([CompanySizeRange.From1To10, CompanySizeRange.From11To50, CompanySizeRange.From51To200, CompanySizeRange.From201To1000, CompanySizeRange.Over1000],
+            new[] { "1-10", "11-50", "51-200", "201-1000", "1000+" }.Select(x => HunterValues.CompanySize(x)!.Value));
+        Assert.Equal([Department.Marketing, Department.Communications, Department.Executive, Department.Events, Department.Purchasing],
+            new[] { "Marketing", "Comunicaciones", "Gerencia", "Eventos", "Compras" }.Select(x => HunterValues.Department(x)!.Value));
+        Assert.Equal([EmailStatus.Valid, EmailStatus.Unknown, EmailStatus.Invalid], new[] { "Válido", "Revisar", "Inválido" }.Select(x => HunterValues.EmailStatus(x)!.Value));
+        Assert.Equal([LifecycleStatus.New, LifecycleStatus.Contacted, LifecycleStatus.Replied, LifecycleStatus.Qualified, LifecycleStatus.Discarded, LifecycleStatus.DoNotContact],
+            new[] { "Nuevo", "Contactado", "Respondió", "Interesado", "Descartado", "No contactar" }.Select(x => HunterValues.LeadStatus(x)!.Value));
+    }
+
     [Fact]
     public void Preview_rejects_files_that_are_not_csv_or_too_large()
     {
@@ -254,5 +295,43 @@ public sealed partial class LeadsApplicationTests
         var optedIn = await Importer(s).ConfirmAsync(new("x.csv", HunterImportUnitTests.Sample("v"), null, null, Guid.NewGuid(), null, "opted_in"), Actor.User(BaseSalesUserId), default);
         Assert.Contains("consentStatus", optedIn.Error!.Errors!.Keys);
         Assert.Contains("segmentId", optedIn.Error!.Errors!.Keys);
+    }
+
+    [IntegrationFact][Trait("Category", "Integration")]
+    public async Task Apx_sheet_import_maps_names_places_statuses_events_and_notes()
+    {
+        var run = Unique("h").ToLowerInvariant();
+        var expo = new LeadEvent { Id = Guid.NewGuid(), Name = $"Expo {run}", NormalizedName = Normalize.Name($"Expo {run}"), Sources = ["https://expo.test"], CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow };
+        await using (var setup = Db()) { setup.LeadEvents.Add(expo); await setup.SaveChangesAsync(); }
+
+        var batch = await Import(HunterImportUnitTests.Sheet(run));
+        Assert.Equal((7, 7, 0, 0, 0), (batch.TotalRows, batch.CreatedCount, batch.UpdatedCount, batch.SkippedCount, batch.ErrorCount));
+        var warning = Assert.Single(batch.Issues);
+        Assert.Equal((4, "warning"), (warning.Row, warning.Result));
+        Assert.Contains($"Feria Inexistente {run}", warning.Reason);
+
+        await using var db = Db();
+        var contacts = await db.Contacts.Include(x => x.Company).Where(x => x.Email!.Contains(run)).ToDictionaryAsync(x => x.Email!.Split('@')[0]);
+        Assert.DoesNotContain("ejemplo", contacts.Keys);
+        var laura = contacts["laura"];
+        Assert.Equal(("Laura", "Martínez Ruiz", expo.Id, LifecycleStatus.New), (laura.FirstName, laura.LastName, laura.EventId, laura.LifecycleStatus));
+        Assert.Equal(("Cartagena", "Colombia", Industry.Tourism, CompanySizeRange.From51To200), (laura.Company!.City, laura.Company.Country, laura.Company.Industry, laura.Company.SizeRange));
+        Assert.Equal("Le interesa una pantalla interactiva\nOrigen: Referido de feria\nFecha de registro: 2026-11-20", laura.Notes);
+        Assert.Equal(Guid.Parse("71000000-0000-4000-8000-000000000002"), laura.SourceId); // Origen no cambia la fuente
+        var pedro = contacts["pedro"];
+        Assert.Equal(("Pedro", null, null, LifecycleStatus.Contacted, true), (pedro.FirstName, pedro.LastName, pedro.EventId, pedro.LifecycleStatus, pedro.NeedsReview));
+        Assert.Equal((Department.Purchasing, CompanySizeRange.Over1000, Industry.BankingInsurance), (pedro.Department, pedro.Company!.SizeRange, pedro.Company.Industry));
+        var camila = contacts["camila"];
+        Assert.Equal((LifecycleStatus.Discarded, "Importado de hoja", EmailStatus.Invalid, "Medellín", null), (camila.LifecycleStatus, camila.DiscardReason, camila.EmailStatus, camila.Company!.City, camila.Company.Country));
+        Assert.Equal(LifecycleStatus.DoNotContact, contacts["jorge"].LifecycleStatus);
+        Assert.Equal(Industry.ConsumerGoods, contacts["jorge"].Company!.Industry);
+        Assert.Equal((LifecycleStatus.Qualified, true), (contacts["diana"].LifecycleStatus, contacts["diana"].NextStepAt is not null));
+        Assert.Equal(LifecycleStatus.Replied, contacts["andres"].LifecycleStatus);
+        Assert.Equal(LifecycleStatus.New, contacts["valentina"].LifecycleStatus); // estado no reconocido
+        var history = await db.ContactStatusHistory.Where(x => x.ContactId == camila.Id).SingleAsync();
+        Assert.Equal((LifecycleStatus.Discarded, true), (history.ToStatus, history.Reason!.StartsWith("Importado de hoja")));
+
+        await using var s = await NewScope();
+        Assert.Contains("aviso", (await Importer(s).ErrorsCsvAsync(batch.Id, default)).Value!);
     }
 }

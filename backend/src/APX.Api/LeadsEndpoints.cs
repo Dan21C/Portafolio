@@ -50,18 +50,18 @@ internal static class LeadsEndpoints
         imports.MapGet("/{id:guid}", async (Guid id, HunterImportService service, CancellationToken ct) => (await service.GetAsync(id, ct)).ToHttp()).ProducesProblem(404);
         imports.MapGet("/{id:guid}/errors.csv", async (Guid id, HunterImportService service, CancellationToken ct) =>
             (await service.ErrorsCsvAsync(id, ct)).ToHttp(csv => Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"importacion-{id:N}-errores.csv"))).ProducesProblem(404);
-        imports.MapPost("/hunter/preview", async ([FromForm] IFormFile file, [FromForm] string? mapping, HunterImportService service, HunterImportOptions options, CancellationToken ct) =>
+        imports.MapPost("/hunter/preview", async ([FromForm] IFormFile file, [FromForm] string? mapping, [FromForm] string? profile, HunterImportService service, HunterImportOptions options, CancellationToken ct) =>
         {
             if (await ReadUpload(file, mapping, options, ct) is not { } upload) return UploadProblem(options);
             if (upload.MappingError is not null) return MappingProblem(upload.MappingError);
-            return service.Preview(file.FileName, upload.Content, upload.Mapping).ToHttp();
+            return service.Preview(file.FileName, upload.Content, upload.Mapping, profile).ToHttp();
         }).DisableAntiforgery().RequireAuthorization(AdminAuth.LeadsWrite).Accepts<IFormFile>("multipart/form-data").Produces<ImportPreviewDto>().ProducesProblem(400);
-        imports.MapPost("/hunter/confirm", async ([FromForm] IFormFile file, [FromForm] string? mapping, [FromForm] Guid? sourceId, [FromForm] Guid? segmentId, [FromForm] Guid? eventId, [FromForm] string? consentStatus,
+        imports.MapPost("/hunter/confirm", async ([FromForm] IFormFile file, [FromForm] string? mapping, [FromForm] Guid? sourceId, [FromForm] Guid? segmentId, [FromForm] Guid? eventId, [FromForm] string? consentStatus, [FromForm] string? profile,
             ClaimsPrincipal user, HunterImportService service, HunterImportOptions options, CancellationToken ct) =>
         {
             if (await ReadUpload(file, mapping, options, ct) is not { } upload) return UploadProblem(options);
             if (upload.MappingError is not null) return MappingProblem(upload.MappingError);
-            var request = new HunterImportRequest(Path.GetFileName(file.FileName), upload.Content, upload.Mapping, sourceId, segmentId, eventId, consentStatus);
+            var request = new HunterImportRequest(Path.GetFileName(file.FileName), upload.Content, upload.Mapping, sourceId, segmentId, eventId, consentStatus, profile);
             return (await service.ConfirmAsync(request, Actor(user), ct)).ToHttp(value => Results.Created($"/api/v1/admin/leads/imports/{value.Id}", value));
         }).DisableAntiforgery().RequireAuthorization(AdminAuth.LeadsWrite).Accepts<IFormFile>("multipart/form-data").Produces<ImportBatchDto>(201).ProducesProblem(400);
         return endpoints;
@@ -131,8 +131,14 @@ public static class LeadsConfiguration
             if (!LeadEnum.TryParse<Industry>(child.Key, out var industry) && !Enum.TryParse(child.Key, true, out industry)) throw new InvalidOperationException($"Leads:HunterImport:IndustryKeywords: '{child.Key}' is not a valid industry.");
             industries[industry] = (child.Get<string[]>() ?? []).Select(x => x.ToLowerInvariant()).ToArray();
         }
+        var sheet = HunterImportOptions.DefaultApxSheetColumns.ToDictionary(x => x.Key, x => x.Value);
+        foreach (var child in section.GetSection("ApxSheetColumns").GetChildren())
+        {
+            if (!LeadEnum.TryParse<ImportField>(child.Key, out var field) && !Enum.TryParse(child.Key, true, out field)) throw new InvalidOperationException($"Leads:HunterImport:ApxSheetColumns: '{child.Key}' is not a valid import field.");
+            sheet[field] = child.Get<string[]>() ?? [];
+        }
         var d = HunterImportOptions.Default;
-        var options = new HunterImportOptions(columns, industries, section.GetValue("MaxFileBytes", d.MaxFileBytes), section.GetValue("MaxRows", d.MaxRows), section.GetValue("BatchSize", d.BatchSize), section.GetValue("PreviewRows", d.PreviewRows));
+        var options = new HunterImportOptions(columns, industries, section.GetValue("MaxFileBytes", d.MaxFileBytes), section.GetValue("MaxRows", d.MaxRows), section.GetValue("BatchSize", d.BatchSize), section.GetValue("PreviewRows", d.PreviewRows)) { ApxSheetAliases = sheet };
         if (options.MaxFileBytes < 1 || options.MaxRows < 1 || options.BatchSize < 1 || options.PreviewRows < 1) throw new InvalidOperationException("Leads:HunterImport limits must be greater than zero.");
         return options;
     }

@@ -14,12 +14,15 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
 {
     public const string Skipped = "skipped";
     public const string Error = "error";
+    public const string Warning = "warning";
+    /// <summary>Discard reason de los contactos que llegan descartados desde la Hoja APX.</summary>
+    public const string SheetDiscardReason = "Importado de hoja";
 
-    public Result<ImportPreviewDto> Preview(string fileName, byte[] content, IReadOnlyDictionary<string, string?>? mapping)
+    public Result<ImportPreviewDto> Preview(string fileName, byte[] content, IReadOnlyDictionary<string, string?>? mapping, string? profile = null)
     {
-        var parsed = Parse(fileName, content, mapping);
+        var parsed = Parse(fileName, content, mapping, profile);
         if (!parsed.Succeeded) return Result<ImportPreviewDto>.Failure(parsed.Error!);
-        var (table, columns) = parsed.Value!;
+        var (table, columns, chosen, ignored) = parsed.Value!;
 
         var warnings = new List<string>();
         if (!columns.Has(ImportField.Email)) warnings.Add("No se encontró la columna del correo: elige cuál es antes de importar.");
@@ -32,17 +35,18 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         var rows = table.Rows.Take(options.PreviewRows).Select(row => new ImportPreviewRowDto(
             row.Number,
             Enum.GetValues<ImportField>().Where(columns.Has).ToDictionary(LeadEnum.Text, field => columns.Get(row, field)),
-            Read(row, columns).Issues)).ToList();
+            Read(row, columns, chosen).Issues)).ToList();
+        if (ignored > 0) warnings.Add($"Se ignora{(ignored == 1 ? "" : "n")} {ignored} fila{(ignored == 1 ? "" : "s")} de ejemplo.");
         return Result<ImportPreviewDto>.Success(new(
-            fileName, table.Rows.Count, table.Delimiter == '\t' ? "tab" : table.Delimiter.ToString(), table.Headers, mapped,
+            fileName, LeadEnum.Text(chosen), ignored, table.Rows.Count, table.Delimiter == '\t' ? "tab" : table.Delimiter.ToString(), table.Headers, mapped,
             table.Headers.Where(h => h.Length > 0 && !used.Contains(h)).ToList(), LeadEnum.Names<ImportField>(), rows, warnings, options.MaxRows));
     }
 
     public async Task<Result<ImportBatchDto>> ConfirmAsync(HunterImportRequest request, Actor actor, CancellationToken ct)
     {
-        var parsed = Parse(request.FileName, request.Content, request.Mapping);
+        var parsed = Parse(request.FileName, request.Content, request.Mapping, request.Profile);
         if (!parsed.Succeeded) return Result<ImportBatchDto>.Failure(parsed.Error!);
-        var (table, columns) = parsed.Value!;
+        var (table, columns, profile, _) = parsed.Value!;
 
         var errors = new FieldErrors();
         if (!columns.Has(ImportField.Email)) errors.Add("mapping.email", "Elige la columna del correo: es la clave para no duplicar contactos.");
@@ -65,7 +69,7 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         };
         await repository.AddImportBatchAsync(batch, ct);
 
-        var run = new ImportRun(batch, consent, await repository.OwnerRotationAsync(ct)) { Email = row => columns.Get(row, ImportField.Email) };
+        var run = new ImportRun(batch, consent, await repository.OwnerRotationAsync(ct), profile) { Email = row => columns.Get(row, ImportField.Email) };
         try
         {
             foreach (var chunk in table.Rows.Chunk(Math.Max(1, options.BatchSize))) await ProcessChunkAsync(chunk, columns, run, actor, ct);
@@ -91,7 +95,7 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         var batch = await repository.GetImportBatchAsync(id, ct);
         if (batch is null) return Result<string>.Failure(Errors.NotFound("import_not_found", "La importación no existe."));
         return Result<string>.Success(CsvWriter.Write(["fila", "correo", "resultado", "motivo"],
-            batch.Issues.Select(x => (IReadOnlyList<string?>)[x.Row.ToString(), x.Email, x.Result == Error ? "error" : "omitida", x.Reason])));
+            batch.Issues.Select(x => (IReadOnlyList<string?>)[x.Row.ToString(), x.Email, x.Result switch { Error => "error", Warning => "aviso", _ => "omitida" }, x.Reason])));
     }
 
     // Procesamiento
@@ -133,7 +137,7 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
 
     private async Task<RowOutcome> ProcessRowAsync(CsvRow row, ColumnMapping columns, ImportRun run, Actor actor, CancellationToken ct)
     {
-        var data = Read(row, columns);
+        var data = Read(row, columns, run.Profile);
         if (data.Email is null) return RowOutcome.Failed(data.Issues.FirstOrDefault(x => x.Contains("correo", StringComparison.OrdinalIgnoreCase)) ?? "Sin correo.");
         var now = clock.GetUtcNow();
         var repeatedFrom = run.FirstRowOf(data.Email, row.Number);
@@ -147,18 +151,31 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         var company = contact?.Company ?? await CompanyAsync(data, run, now, ct);
         if (company is not null && !run.CreatedCompanies.Contains(company.Id)) changed |= FillCompany(company, data, now);
 
+        var warnings = new List<string>();
+        Guid? eventId = null;
+        if (data.EventName is not null)
+        {
+            var key = Normalize.Name(data.EventName);
+            if (!run.EventIds.TryGetValue(key, out eventId)) run.EventIds[key] = eventId = await repository.FindEventIdByNameAsync(key, ct);
+            if (eventId is null) warnings.Add($"No existe el evento \"{data.EventName}\": la fila se importó sin evento.");
+        }
+        eventId ??= run.Batch.EventId;
+
         if (contact is null)
         {
             if (data.FirstName is null && data.LastName is null && company is null) return RowOutcome.Failed("La fila necesita un nombre o una empresa.");
+            // El estado de la hoja solo aplica al crear: en un contacto existente manda el CRM.
+            var status = data.Status ?? LifecycleStatus.New;
             contact = new Contact
             {
-                Id = Guid.NewGuid(), Email = data.Email, Company = company, CompanyId = company?.Id, LifecycleStatus = LifecycleStatus.New,
+                Id = Guid.NewGuid(), Email = data.Email, Company = company, CompanyId = company?.Id, LifecycleStatus = status,
+                DiscardReason = status == LifecycleStatus.Discarded ? SheetDiscardReason : null, Notes = data.Notes,
                 ConsentStatus = run.Consent, ConsentAt = run.Consent == ConsentStatus.Unknown ? null : now, ConsentSource = run.Consent == ConsentStatus.Unknown ? null : $"import:{run.Batch.Id}",
-                SourceId = run.Batch.SourceId, SegmentId = run.Batch.SegmentId, EventId = run.Batch.EventId, OwnerId = run.NextOwner(),
+                SourceId = run.Batch.SourceId, SegmentId = run.Batch.SegmentId, EventId = eventId, OwnerId = run.NextOwner(),
                 CreatedAt = now, UpdatedAt = now,
             };
             FillContact(contact, data);
-            contact.StatusHistory.Add(new ContactStatusHistory { Id = Guid.NewGuid(), ContactId = contact.Id, ToStatus = LifecycleStatus.New, Reason = $"Importado de {run.Batch.FileName} (fila {row.Number})", ChangedByType = actor.Type, ChangedByUserId = actor.UserId, ChangedByAgent = actor.AgentName, ChangedAt = now });
+            contact.StatusHistory.Add(new ContactStatusHistory { Id = Guid.NewGuid(), ContactId = contact.Id, ToStatus = status, Reason = status == LifecycleStatus.Discarded ? $"{SheetDiscardReason}: {run.Batch.FileName} (fila {row.Number})" : $"Importado de {run.Batch.FileName} (fila {row.Number})", ChangedByType = actor.Type, ChangedByUserId = actor.UserId, ChangedByAgent = actor.AgentName, ChangedAt = now });
             repository.Add(contact);
         }
         else
@@ -166,7 +183,8 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
             changed |= FillContact(contact, data);
             if (contact.CompanyId is null && company is not null) { contact.Company = company; contact.CompanyId = company.Id; changed = true; }
             if (contact.SegmentId is null && run.Batch.SegmentId is not null) { contact.SegmentId = run.Batch.SegmentId; changed = true; }
-            if (contact.EventId is null && run.Batch.EventId is not null) { contact.EventId = run.Batch.EventId; changed = true; }
+            if (contact.EventId is null && eventId is not null) { contact.EventId = eventId; changed = true; }
+            changed |= Fill(contact.Notes, data.Notes, v => contact.Notes = v);
             if (contact.ConsentStatus == ConsentStatus.Unknown && run.Consent == ConsentStatus.LegitimateInterest) { contact.ConsentStatus = run.Consent; contact.ConsentAt = now; contact.ConsentSource = $"import:{run.Batch.Id}"; changed = true; }
             if (contact.OwnerId is null && run.NextOwner() is { } owner) { contact.OwnerId = owner; changed = true; }
             if (changed) contact.UpdatedAt = now;
@@ -175,9 +193,9 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         if (ContactRules.ValidateIdentity(contact) is { Count: > 0 } invalid) return RowOutcome.Failed(invalid.Values.First()[0]);
         contacts.Finish(contact, actor, now);
         run.ChunkContacts[data.Email] = contact;
-        if (created) return RowOutcome.Create();
-        if (changed) return RowOutcome.Update();
-        return RowOutcome.Unchanged(repeatedFrom is { } first ? $"Correo repetido en el archivo (fila {first}), sin datos nuevos." : "Ya existía, sin datos nuevos.");
+        if (created) return RowOutcome.Create() with { Warnings = warnings };
+        if (changed) return RowOutcome.Update() with { Warnings = warnings };
+        return RowOutcome.Unchanged(repeatedFrom is { } first ? $"Correo repetido en el archivo (fila {first}), sin datos nuevos." : "Ya existía, sin datos nuevos.") with { Warnings = warnings };
     }
 
     private async Task<Company?> CompanyAsync(RowData data, ImportRun run, DateTimeOffset now, CancellationToken ct)
@@ -242,9 +260,14 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
     private sealed record RowData(
         string? Email, string? FirstName, string? LastName, string? JobTitle, Department? Department, Seniority? Seniority, string? LinkedinUrl, string? Phone,
         int? Confidence, EmailStatus? EmailStatus, string? CompanyName, string? Domain, Industry? Industry, CompanySizeRange? SizeRange,
-        string? City, string? Country, string? Website, IReadOnlyList<string> Issues);
+        string? City, string? Country, string? Website, IReadOnlyList<string> Issues)
+    {
+        public LifecycleStatus? Status { get; init; }
+        public string? EventName { get; init; }
+        public string? Notes { get; init; }
+    }
 
-    private RowData Read(CsvRow row, ColumnMapping columns)
+    private RowData Read(CsvRow row, ColumnMapping columns, ImportProfile profile)
     {
         var issues = new List<string>();
         string? Text(ImportField field, int max) => columns.Get(row, field) is { } v ? (v.Length > max ? v[..max] : v) : null;
@@ -255,7 +278,20 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         else if (email is null) issues.Add($"Correo no válido: {rawEmail}.");
 
         var first = Text(ImportField.FirstName, 120); var last = Text(ImportField.LastName, 120);
-        if (first is null && last is null && columns.Get(row, ImportField.FullName) is { } full) (first, last) = ContactIntakeService.SplitName(full);
+        if (first is null && last is null && columns.Get(row, ImportField.FullName) is { } full)
+            (first, last) = profile == ImportProfile.ApxSheet ? SplitFirstWord(full) : ContactIntakeService.SplitName(full);
+        var (city, country) = (Text(ImportField.City, 120), Text(ImportField.Country, 120));
+        if (columns.Get(row, ImportField.CityCountry) is { } place)
+        {
+            var parts = place.Split(',', 2, StringSplitOptions.TrimEntries);
+            city ??= parts[0] is { Length: > 0 } c ? Cut(c, 120) : null;
+            country ??= parts.Length > 1 && parts[1].Length > 0 ? Cut(parts[1], 120) : null;
+        }
+        var rawLeadStatus = columns.Get(row, ImportField.LeadStatus);
+        var leadStatus = HunterValues.LeadStatus(rawLeadStatus);
+        if (rawLeadStatus is not null && leadStatus is null) issues.Add($"Estado no reconocido, queda new: {rawLeadStatus}.");
+        var noteLines = new[] { columns.Get(row, ImportField.Notes), columns.Get(row, ImportField.Origin) is { } origin ? $"Origen: {origin}" : null, columns.Get(row, ImportField.RegisteredAt) is { } date ? $"Fecha de registro: {date}" : null }
+            .Where(x => x is not null).ToList();
 
         var rawPhone = columns.Get(row, ImportField.Phone);
         var phone = Normalize.Phone(rawPhone, leadOptions.DefaultPhoneCountryCode);
@@ -281,20 +317,49 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
 
         return new(email, first, last, Text(ImportField.JobTitle, 200), HunterValues.Department(columns.Get(row, ImportField.Department)), seniority,
             Text(ImportField.LinkedinUrl, 500), phone, confidence, status, Text(ImportField.CompanyName, 200), domain,
-            HunterValues.Industry(columns.Get(row, ImportField.Industry), options), size, Text(ImportField.City, 120), Text(ImportField.Country, 120), Text(ImportField.Website, 500), issues);
+            HunterValues.Industry(columns.Get(row, ImportField.Industry), options), size, city, country, Text(ImportField.Website, 500), issues)
+        { Status = leadStatus, EventName = Text(ImportField.EventName, 300), Notes = noteLines.Count == 0 ? null : Cut(string.Join('\n', noteLines), 4000) };
     }
 
-    private Result<(CsvTable Table, ColumnMapping Columns)> Parse(string fileName, byte[] content, IReadOnlyDictionary<string, string?>? mapping)
+    private static string Cut(string value, int max) => value.Length > max ? value[..max] : value;
+
+    /// <summary>Hoja APX: la primera palabra es el nombre y el resto el apellido.</summary>
+    public static (string? First, string? Last) SplitFirstWord(string name)
     {
-        if (content.Length == 0) return Result<(CsvTable, ColumnMapping)>.Failure(FileError("El archivo está vacío."));
-        if (content.Length > options.MaxFileBytes) return Result<(CsvTable, ColumnMapping)>.Failure(FileError($"El archivo supera el máximo de {options.MaxFileBytes / 1024 / 1024} MB."));
-        if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) && !fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return Result<(CsvTable, ColumnMapping)>.Failure(FileError("Sube un archivo .csv."));
+        var parts = name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length switch { 0 => (null, null), 1 => (Cut(parts[0], 120), null), _ => (Cut(parts[0], 120), Cut(parts[1].Trim(), 120)) };
+    }
+
+    private sealed record ParsedFile(CsvTable Table, ColumnMapping Columns, ImportProfile Profile, int IgnoredRows);
+
+    private Result<ParsedFile> Parse(string fileName, byte[] content, IReadOnlyDictionary<string, string?>? mapping, string? profileName)
+    {
+        ImportProfile? requested = null;
+        if (!string.IsNullOrWhiteSpace(profileName))
+        {
+            if (!LeadEnum.TryParse<ImportProfile>(profileName, out var p)) return Result<ParsedFile>.Failure(Errors.Validation("Perfil de importación no válido.", new Dictionary<string, string[]> { ["profile"] = [$"Usa uno de: {string.Join(", ", LeadEnum.Names<ImportProfile>())}."] }));
+            requested = p;
+        }
+        var parsed = ParseTable(fileName, content, mapping, requested);
+        if (!parsed.Succeeded) return Result<ParsedFile>.Failure(parsed.Error!);
+        var (table, columns, profile) = parsed.Value!;
+        // La plantilla trae una fila de ejemplo marcada en Notas: no se importa ni cuenta.
+        var rows = table.Rows.Where(r => !(columns.Get(r, ImportField.Notes)?.StartsWith("FILA DE EJEMPLO", StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        return Result<ParsedFile>.Success(new(new CsvTable { Headers = table.Headers, Rows = rows, Delimiter = table.Delimiter }, columns, profile, table.Rows.Count - rows.Count));
+    }
+
+    private Result<(CsvTable Table, ColumnMapping Columns, ImportProfile Profile)> ParseTable(string fileName, byte[] content, IReadOnlyDictionary<string, string?>? mapping, ImportProfile? requested)
+    {
+        if (content.Length == 0) return Result<(CsvTable, ColumnMapping, ImportProfile)>.Failure(FileError("El archivo está vacío."));
+        if (content.Length > options.MaxFileBytes) return Result<(CsvTable, ColumnMapping, ImportProfile)>.Failure(FileError($"El archivo supera el máximo de {options.MaxFileBytes / 1024 / 1024} MB."));
+        if (!fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) && !fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) return Result<(CsvTable, ColumnMapping, ImportProfile)>.Failure(FileError("Sube un archivo .csv."));
         CsvTable table;
         try { table = CsvTable.Parse(content); }
-        catch (CsvFormatException ex) { return Result<(CsvTable, ColumnMapping)>.Failure(FileError(ex.Message)); }
-        if (mapping is null || mapping.Count == 0) return Result<(CsvTable, ColumnMapping)>.Success((table, ColumnMapping.Detect(table, options)));
+        catch (CsvFormatException ex) { return Result<(CsvTable, ColumnMapping, ImportProfile)>.Failure(FileError(ex.Message)); }
+        var profile = requested ?? HunterImportOptions.DetectProfile(table);
+        if (mapping is null || mapping.Count == 0) return Result<(CsvTable, ColumnMapping, ImportProfile)>.Success((table, ColumnMapping.Detect(table, options, profile), profile));
         var columns = ColumnMapping.FromUser(table, mapping, out var errors);
-        return errors.Count > 0 ? Result<(CsvTable, ColumnMapping)>.Failure(Errors.Validation("El mapeo de columnas no es válido.", errors.ToDictionary(x => x.Key, x => x.Value))) : Result<(CsvTable, ColumnMapping)>.Success((table, columns));
+        return errors.Count > 0 ? Result<(CsvTable, ColumnMapping, ImportProfile)>.Failure(Errors.Validation("El mapeo de columnas no es válido.", errors.ToDictionary(x => x.Key, x => x.Value))) : Result<(CsvTable, ColumnMapping, ImportProfile)>.Success((table, columns, profile));
     }
 
     private static AppError FileError(string message) => Errors.Validation(message, new Dictionary<string, string[]> { ["file"] = [message] });
@@ -319,6 +384,7 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
 
     private sealed record RowOutcome(RowKind Kind, string? Reason)
     {
+        public IReadOnlyList<string> Warnings { get; init; } = [];
         public static RowOutcome Create() => new(RowKind.Created, null);
         public static RowOutcome Update() => new(RowKind.Updated, null);
         public static RowOutcome Unchanged(string reason) => new(RowKind.Unchanged, reason);
@@ -326,8 +392,10 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
         public static RowOutcome Failed(string reason) => new(RowKind.Failed, reason);
     }
 
-    private sealed class ImportRun(ImportBatch batch, ConsentStatus consent, IReadOnlyList<Guid> owners)
+    private sealed class ImportRun(ImportBatch batch, ConsentStatus consent, IReadOnlyList<Guid> owners, ImportProfile profile)
     {
+        public ImportProfile Profile { get; } = profile;
+        public Dictionary<string, Guid?> EventIds { get; } = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> _firstRowByEmail = new(StringComparer.OrdinalIgnoreCase);
         private int _created, _updated, _skipped, _errors;
         public ImportBatch Batch { get; } = batch;
@@ -348,6 +416,7 @@ public sealed class HunterImportService(ILeadsRepository repository, ContactServ
 
         public void Record(CsvRow row, RowOutcome outcome)
         {
+            if (outcome.Kind is not RowKind.Failed) foreach (var warning in outcome.Warnings) Issues.Add(new(row.Number, Email(row), Warning, warning));
             switch (outcome.Kind)
             {
                 case RowKind.Created: _created++; break;

@@ -9,7 +9,12 @@ public enum ImportField
 {
     Email, FirstName, LastName, FullName, JobTitle, Department, Seniority, LinkedinUrl, Phone, Confidence, VerificationStatus,
     CompanyName, Domain, Industry, CompanySize, City, Country, Website,
+    // Columnas propias de la Hoja APX.
+    CityCountry, Origin, EventName, LeadStatus, RegisteredAt, Notes,
 }
+
+/// <summary>Formato del archivo: export de Hunter u hoja de cálculo interna de APX. Viaja como hunter | apx_sheet.</summary>
+public enum ImportProfile { Hunter, ApxSheet }
 
 /// <summary>
 /// Configuración del importador (sección Leads:HunterImport). <see cref="ColumnAliases"/> son los encabezados que se
@@ -56,8 +61,30 @@ public sealed record HunterImportOptions(
         [Industry.GovernmentGuild] = ["government", "public policy", "non-profit", "nonprofit", "association", "gobierno", "gremio"],
         [Industry.Education] = ["education", "e-learning", "universit", "educación", "educacion"],
         [Industry.Technology] = ["software", "information technology", "internet", "computer", "tecnolog"],
-        [Industry.ConsumerGoods] = ["consumer goods", "food", "beverage", "cosmetic", "alimento", "bebida"],
+        [Industry.ConsumerGoods] = ["consumer goods", "consumo", "food", "beverage", "cosmetic", "alimento", "bebida"],
     };
+
+    /// <summary>Encabezados de la Hoja APX (la hoja de trabajo de quien busca leads), en el orden de la plantilla.</summary>
+    public static readonly IReadOnlyDictionary<ImportField, IReadOnlyList<string>> DefaultApxSheetColumns = new Dictionary<ImportField, IReadOnlyList<string>>
+    {
+        [ImportField.CompanyName] = ["Empresa"], [ImportField.Domain] = ["Dominio web", "Dominio"], [ImportField.Industry] = ["Sector"],
+        [ImportField.CompanySize] = ["Tamaño"], [ImportField.CityCountry] = ["Ciudad / país", "Ciudad/país", "Ciudad y país"], [ImportField.FullName] = ["Nombre y apellido"],
+        [ImportField.JobTitle] = ["Cargo"], [ImportField.Department] = ["Área"], [ImportField.Email] = ["Correo"], [ImportField.VerificationStatus] = ["Estado del correo"],
+        [ImportField.Phone] = ["Celular", "Teléfono"], [ImportField.LinkedinUrl] = ["LinkedIn"], [ImportField.Origin] = ["Origen"], [ImportField.EventName] = ["Evento relacionado"],
+        [ImportField.LeadStatus] = ["Estado"], [ImportField.RegisteredAt] = ["Fecha de registro"], [ImportField.Notes] = ["Notas"],
+    };
+
+    /// <summary>Alias de la Hoja APX (sección Leads:HunterImport:ApxSheetColumns).</summary>
+    public IReadOnlyDictionary<ImportField, IReadOnlyList<string>> ApxSheetAliases { get; init; } = DefaultApxSheetColumns;
+
+    public IReadOnlyDictionary<ImportField, IReadOnlyList<string>> Aliases(ImportProfile profile) => profile == ImportProfile.ApxSheet ? ApxSheetAliases : ColumnAliases;
+
+    /// <summary>Hoja APX si el archivo trae sus columnas características; si no, Hunter.</summary>
+    public static ImportProfile DetectProfile(CsvTable table)
+    {
+        var keys = table.Headers.Select(ColumnMapping.Key).ToHashSet();
+        return keys.Contains("nombreyapellido") && (keys.Contains("ciudadpais") || keys.Contains("eventorelacionado")) ? ImportProfile.ApxSheet : ImportProfile.Hunter;
+    }
 
     public static HunterImportOptions Default { get; } = new(DefaultColumns, DefaultIndustryKeywords);
 }
@@ -79,14 +106,15 @@ public sealed class ColumnMapping
         Enum.GetValues<ImportField>().ToDictionary(LeadEnum.Text, field => _indexes.TryGetValue(field, out var i) ? Headers[i] : null);
 
     /// <summary>Detecta el mapeo con los alias configurados. Cada columna se usa una sola vez.</summary>
-    public static ColumnMapping Detect(CsvTable table, HunterImportOptions options)
+    public static ColumnMapping Detect(CsvTable table, HunterImportOptions options, ImportProfile profile = ImportProfile.Hunter)
     {
+        var aliasesByField = options.Aliases(profile);
         var keys = table.Headers.Select(Key).ToList();
         var indexes = new Dictionary<ImportField, int>();
         var used = new HashSet<int>();
         foreach (var field in Enum.GetValues<ImportField>())
         {
-            if (!options.ColumnAliases.TryGetValue(field, out var aliases)) continue;
+            if (!aliasesByField.TryGetValue(field, out var aliases)) continue;
             foreach (var alias in aliases)
             {
                 var index = keys.IndexOf(Key(alias));
@@ -132,7 +160,7 @@ public static class HunterValues
         "valid" or "deliverable" or "valido" => Domain.Leads.EmailStatus.Valid,
         "acceptall" or "catchall" or "risky" => Domain.Leads.EmailStatus.AcceptAll,
         "invalid" or "undeliverable" or "disposable" or "invalido" => Domain.Leads.EmailStatus.Invalid,
-        "unknown" or "webmail" or "desconocido" => Domain.Leads.EmailStatus.Unknown,
+        "unknown" or "webmail" or "desconocido" or "revisar" => Domain.Leads.EmailStatus.Unknown,
         "notverified" or "unverified" => Domain.Leads.EmailStatus.NotVerified,
         _ => null,
     };
@@ -146,6 +174,7 @@ public static class HunterValues
         "events" or "eventos" => Domain.Leads.Department.Events,
         "purchasing" or "procurement" or "compras" => Domain.Leads.Department.Purchasing,
         "it" or "engineering" or "tecnologia" or "sistemas" => Domain.Leads.Department.It,
+        "otro" or "otra" or "other" => Domain.Leads.Department.Other,
         _ => Domain.Leads.Department.Other,
     };
 
@@ -178,6 +207,8 @@ public static class HunterValues
         if (LeadEnum.TryParse<CompanySizeRange>(value.Trim(), out var direct)) return direct;
         var digits = new string(value.Replace(".", "").Replace(",", "").TakeWhile(ch => char.IsDigit(ch) || char.IsWhiteSpace(ch)).Where(char.IsDigit).ToArray());
         if (!int.TryParse(digits, out var low)) return null;
+        // "1000+" significa más de 1000.
+        if (value.Contains('+') && low >= 1000) return CompanySizeRange.Over1000;
         return low switch
         {
             <= 10 => CompanySizeRange.From1To10,
@@ -196,6 +227,23 @@ public static class HunterValues
         foreach (var (industry, keywords) in options.IndustryKeywords)
             if (keywords.Any(k => text.Contains(k, StringComparison.OrdinalIgnoreCase))) return industry;
         return Domain.Leads.Industry.Other;
+    }
+
+    /// <summary>Estados de la Hoja APX (también acepta los valores del CRM en snake_case).</summary>
+    public static LifecycleStatus? LeadStatus(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (LeadEnum.TryParse<LifecycleStatus>(value.Trim(), out var direct)) return direct;
+        return Key(value) switch
+        {
+            "nuevo" => LifecycleStatus.New,
+            "contactado" => LifecycleStatus.Contacted,
+            "respondio" => LifecycleStatus.Replied,
+            "interesado" => LifecycleStatus.Qualified,
+            "descartado" => LifecycleStatus.Discarded,
+            "nocontactar" => LifecycleStatus.DoNotContact,
+            _ => null,
+        };
     }
 
     private static string? Key(string? value) => string.IsNullOrWhiteSpace(value) ? null : ColumnMapping.Key(value);

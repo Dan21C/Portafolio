@@ -65,12 +65,12 @@ public sealed record BackfillItem(string RequestNumber, string Email, string Act
 public sealed record BackfillReport(bool DryRun, int Pending, int Created, int Linked, int Failed, IReadOnlyList<BackfillItem> Items);
 
 // Importación CSV de Hunter
-public sealed record HunterImportRequest(string FileName, byte[] Content, IReadOnlyDictionary<string, string?>? Mapping, Guid? SourceId, Guid? SegmentId, Guid? EventId, string? ConsentStatus);
+public sealed record HunterImportRequest(string FileName, byte[] Content, IReadOnlyDictionary<string, string?>? Mapping, Guid? SourceId, Guid? SegmentId, Guid? EventId, string? ConsentStatus, string? Profile = null);
 public sealed record ImportPreviewRowDto(int Row, IReadOnlyDictionary<string, string?> Values, IReadOnlyList<string> Issues);
 public sealed record ImportPreviewDto(
-    string FileName, int TotalRows, string Delimiter, IReadOnlyList<string> Headers, IReadOnlyDictionary<string, string?> Mapping,
+    string FileName, string Profile, int IgnoredRows, int TotalRows, string Delimiter, IReadOnlyList<string> Headers, IReadOnlyDictionary<string, string?> Mapping,
     IReadOnlyList<string> UnmappedHeaders, IReadOnlyList<string> Fields, IReadOnlyList<ImportPreviewRowDto> Rows, IReadOnlyList<string> Warnings, int MaxRows);
-/// <summary>Detalle de una fila omitida o con error. Result: "skipped" o "error".</summary>
+/// <summary>Detalle de una fila. Result: "skipped", "error" o "warning" (la fila se importó con un aviso).</summary>
 public sealed record ImportRowIssue(int Row, string? Email, string Result, string Reason);
 public sealed record ImportCounts(int TotalRows, int Created, int Updated, int Skipped, int Errors);
 public sealed record ImportBatchDto(

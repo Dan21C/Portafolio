@@ -47,6 +47,8 @@ public interface ILeadsRepository
     /// <summary>Descarta los cambios pendientes (para seguir con el siguiente registro de un lote).</summary>
     void Reset();
 
+    /// <summary>Evento por nombre normalizado (Normalize.Name); si hay varias ediciones, la más reciente.</summary>
+    Task<Guid?> FindEventIdByNameAsync(string normalizedName, CancellationToken ct);
     Task AddImportBatchAsync(ImportBatch batch, CancellationToken ct);
     Task CompleteImportBatchAsync(Guid id, ImportBatchStatus status, ImportCounts counts, string issuesJson, DateTimeOffset now, CancellationToken ct);
     Task<ImportBatchDto?> GetImportBatchAsync(Guid id, CancellationToken ct);

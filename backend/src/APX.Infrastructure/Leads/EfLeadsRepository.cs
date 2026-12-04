@@ -219,6 +219,9 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
 
     public void Reset() => db.ChangeTracker.Clear();
 
+    public Task<Guid?> FindEventIdByNameAsync(string normalizedName, CancellationToken ct) =>
+        db.LeadEvents.AsNoTracking().Where(x => x.NormalizedName == normalizedName).OrderByDescending(x => x.StartDate).ThenByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+
     public async Task AddImportBatchAsync(ImportBatch batch, CancellationToken ct)
     {
         db.ImportBatches.Add(batch);
