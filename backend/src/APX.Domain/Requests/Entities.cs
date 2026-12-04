@@ -1,5 +1,6 @@
 using APX.Domain.Admin;
 using APX.Domain.Catalog;
+using APX.Domain.Leads;
 namespace APX.Domain.Requests;
 public enum ProjectRequestStatus { New, InReview, Contacted, Qualified, Won, Lost, Archived }
 public sealed class ProjectRequest
@@ -9,6 +10,8 @@ public sealed class ProjectRequest
     public DateOnly? ApproximateDate { get; set; } public int? Attendees { get; set; } public string? Message { get; set; } public ProjectRequestStatus Status { get; set; } = ProjectRequestStatus.New;
     public DateTimeOffset PrivacyAcceptedAt { get; set; } public string PrivacyPolicyVersion { get; set; } = string.Empty; public string? PrivacyPolicyUrl { get; set; }
     public DateTimeOffset CreatedAt { get; set; } public DateTimeOffset UpdatedAt { get; set; } public DateTimeOffset? LastContactedAt { get; set; } public DateTimeOffset? QualifiedAt { get; set; } public DateTimeOffset? WonAt { get; set; } public DateTimeOffset? LostAt { get; set; } public DateTimeOffset? ArchivedAt { get; set; } public uint Version { get; set; }
+    /// <summary>Contacto del CRM de leads al que se asoció la solicitud (origen web_form). Nulo en solicitudes anteriores al módulo.</summary>
+    public Guid? ContactId { get; set; } public Contact? Contact { get; set; }
     public ICollection<ProjectRequestItem> Items { get; } = new List<ProjectRequestItem>(); public ICollection<ProjectRequestStatusHistory> StatusHistory { get; } = new List<ProjectRequestStatusHistory>();
 }
 public sealed class ProjectRequestItem

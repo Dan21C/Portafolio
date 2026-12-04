@@ -123,7 +123,7 @@ app.MapDashboardApi();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("ApxDatabase");
-if (!string.IsNullOrWhiteSpace(connectionString) && builder.Configuration.GetValue("Database:InitializeOnStartup", false)) await app.Services.InitializeDatabaseAsync();
+if (!string.IsNullOrWhiteSpace(connectionString) && builder.Configuration.GetValue("Database:InitializeOnStartup", false)) await app.Services.InitializeDatabaseAsync(app.Environment.IsDevelopment());
 
 if (args.Length > 0 && args[0].Equals("bootstrap-admin", StringComparison.OrdinalIgnoreCase))
 {
