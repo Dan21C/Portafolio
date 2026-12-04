@@ -7,7 +7,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { SITE_URL } from '../src/seo/meta.js';
+import { pageUrl } from '../src/seo/meta.js';
 import { servicePages, staticPages } from '../src/seo/pages.js';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -103,7 +103,7 @@ const escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&l
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[...routes, ...catalogRoutes].map(({ path, priority, changefreq = 'monthly' }) => `  <url>
-    <loc>${escape(SITE_URL + path)}</loc>
+    <loc>${escape(pageUrl(path))}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${changefreq}</changefreq>
     <priority>${priority}</priority>
