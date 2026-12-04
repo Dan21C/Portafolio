@@ -13,7 +13,7 @@ Todo lo que dice "ensayado" se probó en una base local creada con las migracion
 ## Resumen del orden
 
 1. Verificar a qué base apunta producción y en qué migración está.
-2. Hacer un respaldo.
+2. **Respaldo obligatorio:** confirmar el respaldo de Supabase y hacer un `pg_dump` completo verificado. Sin esto no se sigue.
 3. Aplicar el script SQL revisado.
 4. Desplegar el API nuevo.
 5. Mergear la PR y publicar el frontend.
@@ -55,14 +55,61 @@ El esquema nuevo es compatible con el API actual. Por eso el script se aplica **
   - Que `ASPNETCORE_ENVIRONMENT` sea `Production`.
   - Que `Auth__EnableDevelopmentOtpDisclosure` no esté en `true`.
 
-### Respaldo
+### Respaldo (OBLIGATORIO antes del script SQL)
 
-- **Respaldo de Supabase:** confirma que hay un respaldo reciente o que PITR está activo (Database → Backups) y anota la hora exacta antes de empezar.
-- **Copia adicional de la tabla que se modifica:**
+**No apliques el script SQL sin tener los dos respaldos de abajo y sin haber verificado el archivo.** Si algo falla en este paso, detente.
 
-  ```bash
-  pg_dump "$PROD_DB_URL" --data-only --table=project_requests --table=project_request_items > respaldo_solicitudes_$(date +%Y%m%d%H%M).sql
-  ```
+**1. Respaldo de Supabase.** En Database → Backups, confirma que existe un respaldo diario de hoy o que PITR está activo. Anota la hora exacta, en UTC, antes de empezar. Ese es el punto de restauración del plan de reversa.
+
+**2. Respaldo manual completo con `pg_dump`.**
+
+- **Versión:** usa `pg_dump` de la misma versión mayor que el Postgres de Supabase, o una más nueva (`pg_dump --version`; la del servidor sale con `select version();`). Si no la tienes instalada, usa la imagen de Docker de abajo.
+- **Conexión:** usa la conexión directa o el pooler en modo sesión (puerto 5432), nunca el 6543.
+
+Comando exacto en PowerShell, desde la carpeta del repo:
+
+```powershell
+# Carpeta FUERA del repo; no subas respaldos a git.
+$dir = "$HOME\Documents\apx-respaldos"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd-HHmm")
+$env:PROD_DB_URL = Read-Host "Cadena de conexión de producción (puerto 5432)"
+
+# Formato custom (-Fc): comprimido y restaurable por tabla con pg_restore.
+pg_dump "$env:PROD_DB_URL" -Fc --no-owner --no-privileges --schema=public `
+  -f "$dir\apx-prod-antes-leads-$stamp.dump"
+```
+
+Si no tienes `pg_dump` local, el comando equivalente con Docker es:
+
+```powershell
+docker run --rm -v "${dir}:/backup" postgres:17 `
+  pg_dump "$env:PROD_DB_URL" -Fc --no-owner --no-privileges --schema=public `
+  -f "/backup/apx-prod-antes-leads-$stamp.dump"
+```
+
+Ajusta `postgres:17` a la versión mayor de tu servidor.
+
+**3. Verifica el respaldo antes de seguir:**
+
+```powershell
+Get-Item "$dir\apx-prod-antes-leads-$stamp.dump" | Select-Object Name, Length   # no debe pesar 0
+pg_restore --list "$dir\apx-prod-antes-leads-$stamp.dump" | Select-String "TABLE DATA" # debe listar project_requests
+```
+
+**Dónde guardarlo:**
+
+- **Local:** en `Documents\apx-respaldos`, fuera del repo.
+- **Segunda copia:** en un almacenamiento privado, por ejemplo una carpeta personal de Drive o OneDrive sin compartir.
+- **Contenido sensible:** el archivo trae datos personales de clientes. No lo envíes por chat ni correo y no lo subas a git.
+- **Cuánto tiempo:** consérvalo al menos 30 días.
+- **Al terminar:** cierra la terminal o ejecuta `Remove-Item Env:PROD_DB_URL`.
+
+**Restaurar** solo si lo exige el nivel 5 del plan de reversa, y siempre primero en una base de prueba:
+
+```powershell
+pg_restore --no-owner --no-privileges -d "$env:DESTINO_DB_URL" "$dir\apx-prod-antes-leads-<stamp>.dump"
+```
 
 ---
 
