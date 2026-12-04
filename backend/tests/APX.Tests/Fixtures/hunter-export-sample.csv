@@ -1,0 +1,11 @@
+Email address,First name,Last name,Full name,Confidence score,Type,Position,Department,Seniority,LinkedIn URL,Twitter handle,Phone number,Verification status,Organization,Domain name,Industry,Headcount,City,Country
+ana.gomez@acme-{run}.co,Ana,Gómez,Ana Gómez,96,personal,Gerente de Mercadeo,marketing,executive,https://www.linkedin.com/in/ana-gomez-demo,,+57 310 555 0101,valid,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia
+luis.rojas@acme-{run}.co,Luis,Rojas,Luis Rojas,80,personal,Coordinador de Comunicaciones,communication,senior,,,,accept_all,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia
+luis@@acme-{run}.co,Luis,Error,Luis Error,50,personal,Practicante,marketing,junior,,,,unknown,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia
+marta.diaz@acme-{run}.co,Marta,Díaz,Marta Díaz,40,personal,Asistente,management,junior,,,,invalid,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia
+ana.gomez@acme-{run}.co,Ana,Gómez,Ana Gómez,96,personal,Directora de Mercadeo,marketing,executive,,,,valid,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia
+carlos.{run}@gmail.com,Carlos,Mejía,Carlos Mejía,72,personal,Productor independiente,,,,,3001234567,valid,Freelance {run},,Events Services,1-10,Medellín,Colombia
+sofia.perez@feria-{run}.com.co,Sofía,Pérez,Sofía Pérez,91,personal,"Directora, Eventos y Ferias",events,director,,,,valid,"Feria ""Expo"" {run}",feria-{run}.com.co,Marketing & Advertising,201-500,Cali,Colombia
+sinnombre.{run}@gmail.com,,,,65,generic,,,,,,,unknown,,,,,,
+fernando.perez@banco-{run}.co,Fernando,Pérez Ñúñez,,88,personal,Gerente de Compras,purchasing,manager,,,,valid,Banco Demo {run},banco-{run}.co,Banking,10001+,Bogotá,Colombia
+bloqueado@acme-{run}.co,Bloqueado,Prueba,,90,personal,Jefe,marketing,manager,,,,valid,Acme Eventos {run},acme-{run}.co,Travel & Tourism,51-200,Bogotá,Colombia

@@ -1,0 +1,9 @@
+Empresa,Dominio web,Sector,Tamaño,Ciudad / país,Nombre y apellido,Cargo,Área,Correo,Estado del correo,Celular,LinkedIn,Origen,Evento relacionado,Estado,Fecha de registro,Notas
+Empresa Ejemplo,ejemplo.com,Turismo,1-10,"Bogotá, Colombia",Nombre Apellido,Cargo,Marketing,ejemplo@ejemplo.com,Válido,3000000000,,Origen,Evento,Nuevo,2026-01-01,FILA DE EJEMPLO - borrar antes de importar
+Hotel Demo {run},hotel-{run}.co,Turismo,51-200,"Cartagena, Colombia",Laura Martínez Ruiz,Directora Comercial,Marketing,laura@hotel-{run}.co,Válido,310 555 0000,https://www.linkedin.com/in/laura-{run},Referido de feria,Expo {run},Nuevo,2026-11-20,Le interesa una pantalla interactiva
+Banco Demo {run},banco-{run}.co,Banca y seguros,1000+,"Bogotá, Colombia",Pedro,Gerente de Compras,Compras,pedro@banco-{run}.co,Revisar,,,LinkedIn,Feria Inexistente {run},Contactado,2026-11-21,
+Agencia Demo {run},agencia-{run}.co,Agencia BTL,11-50,Medellín,Camila Ortiz,Productora,Comunicaciones,camila@agencia-{run}.co,Inválido,,,Búsqueda web,,Descartado,2026-11-22,Correo rebotó
+Alimentos Demo {run},alimentos-{run}.co,Consumo masivo,201-1000,"Cali, Colombia",Jorge Ríos,Jefe de Trade,Marketing,jorge@alimentos-{run}.co,Válido,,,Referido,,No contactar,2026-11-23,Pidió no escribirle
+Gremio Demo {run},gremio-{run}.org,Gobierno y gremios,51-200,"Bogotá, Colombia",Diana Castro,Directora de Eventos,Eventos,diana@gremio-{run}.org,Válido,,,Feria,,Interesado,2026-11-24,
+Colegio Demo {run},colegio-{run}.edu.co,Educación,51-200,"Barranquilla, Colombia",Andrés Gil,Rector,Gerencia,andres@colegio-{run}.edu.co,Válido,,,Web,,Respondió,2026-11-25,
+Software Demo {run},software-{run}.co,Tecnología,11-50,"Bogotá, Colombia",Valentina,CMO,Marketing,valentina@software-{run}.co,Válido,,,Web,,Pendiente,2026-11-26,

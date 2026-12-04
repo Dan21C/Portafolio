@@ -9,8 +9,9 @@ public static class CatalogSeedData
     public static readonly Guid AdminRoleId = Guid.Parse("70000000-0000-4000-8000-000000000001");
     public static readonly Guid EditorRoleId = Guid.Parse("70000000-0000-4000-8000-000000000002");
     public static readonly Guid ViewerRoleId = Guid.Parse("70000000-0000-4000-8000-000000000003");
+    public static readonly Guid SalesRoleId = Guid.Parse("70000000-0000-4000-8000-000000000004");
 
-    public static IReadOnlyList<Role> Roles => [new() { Id = AdminRoleId, Name = "Admin" }, new() { Id = EditorRoleId, Name = "Editor" }, new() { Id = ViewerRoleId, Name = "Viewer" }];
+    public static IReadOnlyList<Role> Roles => [new() { Id = AdminRoleId, Name = "Admin" }, new() { Id = EditorRoleId, Name = "Editor" }, new() { Id = ViewerRoleId, Name = "Viewer" }, new() { Id = SalesRoleId, Name = "Comercial" }];
 
     public static IReadOnlyList<ServiceCategory> Categories =>
     [

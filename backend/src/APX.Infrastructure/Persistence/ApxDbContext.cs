@@ -2,6 +2,7 @@ using APX.Domain.Admin;
 using APX.Domain.Catalog;
 using APX.Domain.Requests;
 using APX.Domain.Emailing;
+using APX.Domain.Leads;
 using Microsoft.EntityFrameworkCore;
 
 namespace APX.Infrastructure.Persistence;
@@ -24,6 +25,20 @@ public sealed class ApxDbContext(DbContextOptions<ApxDbContext> options) : DbCon
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Contact> Contacts => Set<Contact>();
+    public DbSet<Interaction> Interactions => Set<Interaction>();
+    public DbSet<Opportunity> Opportunities => Set<Opportunity>();
+    public DbSet<LeadSource> LeadSources => Set<LeadSource>();
+    public DbSet<LeadEvent> LeadEvents => Set<LeadEvent>();
+    public DbSet<Venue> Venues => Set<Venue>();
+    public DbSet<Segment> Segments => Set<Segment>();
+    public DbSet<Sequence> Sequences => Set<Sequence>();
+    public DbSet<SequenceStep> SequenceSteps => Set<SequenceStep>();
+    public DbSet<ContactStatusHistory> ContactStatusHistory => Set<ContactStatusHistory>();
+    public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+    public DbSet<ApiClient> ApiClients => Set<ApiClient>();
+    public DbSet<OutboundWebhook> OutboundWebhooks => Set<OutboundWebhook>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
