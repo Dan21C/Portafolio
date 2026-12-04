@@ -36,6 +36,14 @@ public static class ContactLifecycle
         return true;
     }
 
+    /// <summary>Nombre del estado para los mensajes que ve el usuario.</summary>
+    public static string SpanishName(LifecycleStatus status) => status switch
+    {
+        LifecycleStatus.New => "nuevo", LifecycleStatus.InSequence => "en secuencia", LifecycleStatus.Contacted => "contactado", LifecycleStatus.Replied => "respondió",
+        LifecycleStatus.Qualified => "calificado", LifecycleStatus.Opportunity => "oportunidad", LifecycleStatus.Customer => "cliente", LifecycleStatus.Unresponsive => "sin respuesta",
+        LifecycleStatus.Discarded => "descartado", _ => "no contactar",
+    };
+
     /// <summary>Cambia el estado validando la transición, escribe el historial y levanta <see cref="ContactStatusChanged"/>.</summary>
     public static ContactStatusHistory ChangeStatus(Contact contact, LifecycleStatus to, Actor actor, DateTimeOffset now, string? reason = null)
     {
@@ -45,7 +53,7 @@ public static class ContactLifecycle
                 "status_unchanged" => "El contacto ya está en ese estado.",
                 "contact_blocked" => "El contacto pidió no ser contactado o retiró su consentimiento; no puede volver a nuevo ni entrar a secuencias.",
                 "email_invalid" => "Un contacto con correo inválido no puede entrar a secuencias.",
-                _ => $"No se puede pasar de {contact.LifecycleStatus} a {to}.",
+                _ => $"No se puede pasar de \"{SpanishName(contact.LifecycleStatus)}\" a \"{SpanishName(to)}\".",
             });
         if (to == LifecycleStatus.Discarded && string.IsNullOrWhiteSpace(reason)) throw new LeadRuleException("discard_reason_required", "Para descartar un contacto hay que indicar el motivo.");
         return Apply(contact, to, actor, now, reason);

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { BarChart3, Boxes, ChevronRight, Copy, Edit3, Eye, Folder, Image, LayoutDashboard, LogOut, Menu, Plus, Search, Settings, Tag, Trash2, Upload, Users, X } from 'lucide-react';
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { ChevronRight, Copy, Edit3, Eye, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { getSolutionCover } from '../../catalog-core/mappers';
 import { adminRepository, adminUserRepository, dashboardRepository, mediaRepository, projectRequestAdminRepository } from './repositories';
 import { slugify, CATEGORY_IDS } from '../../catalog-core/seed';
 import { useAdminAuth } from './auth/AdminAuthContext';
 import { AdminApiError } from './api/apiClient';
 import { dashboardDateQuery, dashboardViewState } from './dashboardView';
+import { Layout, apiMessage } from './ui/Layout';
+import { LeadsRoutes } from './leads/LeadsPages';
 
-const apiMessage = (error) => error instanceof AdminApiError && error.status === 403 ? 'No tienes permisos para realizar esta acción.' : error instanceof AdminApiError && error.status === 429 ? 'Has realizado demasiados intentos. Intenta nuevamente en unos minutos.' : error instanceof AdminApiError ? error.detail : 'No pudimos completar la operación.';
 
 function Login() {
   const navigate = useNavigate(); const { status, requestOtp, verifyOtp } = useAdminAuth(); const [phase, setPhase] = useState('destination'); const [value, setValue] = useState(''); const [challengeId, setChallengeId] = useState(''); const [error, setError] = useState(''); const [pending, setPending] = useState(false);
@@ -19,13 +20,7 @@ function Login() {
 }
 
 export function AdminProtectedRoute() { const { status } = useAdminAuth(); return status === 'loading' ? <main className="authLoading">Verificando sesión…</main> : status === 'authenticated' ? <Outlet/> : <Navigate to="/login" replace/>; }
-const links = [['/dashboard', LayoutDashboard, 'Dashboard'], ['/soluciones', Boxes, 'Soluciones'], ['/categorias', Folder, 'Categorías'], [null, Tag, 'Etiquetas'], [null, Image, 'Medios'], ['/solicitudes', BarChart3, 'Solicitudes'], ['/usuarios', Users, 'Usuarios', 'users.manage'], [null, Settings, 'Configuración']];
 
-function Layout({ children, title, action }) {
-  const navigate = useNavigate(); const { logout, hasPermission } = useAdminAuth(); const [open, setOpen] = useState(false); const [leaving, setLeaving] = useState(false);
-  const signOut = async () => { if (leaving) return; setLeaving(true); await logout(); navigate('/login', { replace: true }); };
-  return <div className="workspace"><aside className={open ? 'open' : ''}><div><b className="brand">APX</b><button className="close" onClick={() => setOpen(false)}><X/></button></div><small>WORKSPACE</small><nav>{links.filter(([, , , permission]) => !permission || hasPermission(permission)).map(([path, Icon, label]) => path ? <NavLink key={label} to={path} className={({ isActive }) => isActive ? 'active' : ''}><Icon/>{label}</NavLink> : <button key={label}><Icon/>{label}</button>)}</nav><button className="logout" disabled={leaving} onClick={signOut}><LogOut/>{leaving ? 'Cerrando…' : 'Cerrar sesión'}</button></aside><main><header><button className="menu" onClick={() => setOpen(true)}><Menu/></button><div><p>APX / ADMIN</p><h1>{title}</h1></div>{action}</header>{children}</main></div>;
-}
 
 const dashboardRanges={7:'Últimos 7 días',30:'Últimos 30 días',90:'Últimos 90 días',year:'Este año'};
 const dashboardStatusLabels={New:'Nueva',InReview:'En revisión',Contacted:'Contactada',Qualified:'Calificada',Won:'Ganada',Lost:'Perdida',Archived:'Archivada'};
@@ -113,4 +108,4 @@ function AdminUserEditor() {
 }
 
 function AdminNotFound() { return <main className="login"><section><b className="brand">APX</b><p className="kicker">ERROR 404</p><h1>Página no<br/>encontrada.</h1></section><div style={{ margin: 'auto' }}><Link className="dark" to="/dashboard">Volver al dashboard</Link></div></main>; }
-export default function App() { return <Routes><Route path="/login" element={<Login/>}/><Route element={<AdminProtectedRoute/>}><Route path="/dashboard" element={<Dashboard/>}/><Route path="/soluciones" element={<Solutions/>}/><Route path="/soluciones/:id" element={<Editor/>}/><Route path="/categorias" element={<Categories/>}/><Route path="/solicitudes" element={<ProjectRequests/>}/><Route path="/solicitudes/:id" element={<ProjectRequestDetail/>}/><Route path="/usuarios" element={<UserManagementGuard><AdminUsers/></UserManagementGuard>}/><Route path="/usuarios/:id" element={<UserManagementGuard><AdminUserEditor/></UserManagementGuard>}/></Route><Route path="/" element={<Navigate to="/dashboard" replace/>}/><Route path="*" element={<AdminNotFound/>}/></Routes>; }
+export default function App() { return <Routes><Route path="/login" element={<Login/>}/><Route element={<AdminProtectedRoute/>}><Route path="/dashboard" element={<Dashboard/>}/><Route path="/soluciones" element={<Solutions/>}/><Route path="/soluciones/:id" element={<Editor/>}/><Route path="/categorias" element={<Categories/>}/><Route path="/solicitudes" element={<ProjectRequests/>}/><Route path="/solicitudes/:id" element={<ProjectRequestDetail/>}/><Route path="/usuarios" element={<UserManagementGuard><AdminUsers/></UserManagementGuard>}/><Route path="/usuarios/:id" element={<UserManagementGuard><AdminUserEditor/></UserManagementGuard>}/>{LeadsRoutes()}</Route><Route path="/" element={<Navigate to="/dashboard" replace/>}/><Route path="*" element={<AdminNotFound/>}/></Routes>; }
