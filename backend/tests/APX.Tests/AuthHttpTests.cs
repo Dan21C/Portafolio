@@ -52,10 +52,40 @@ public sealed class AuthHttpTests
         Assert.Equal(expected, (await client.GetAsync("/api/v1/admin/users?page=1&pageSize=20")).StatusCode);
     }
 
-    [Theory] [InlineData("Admin")] [InlineData("Editor")] [InlineData("Viewer")]
-    public async Task Dashboard_is_readable_by_every_authenticated_role(string role)
+    [Theory] [InlineData("Admin")] [InlineData("Comercial")]
+    public async Task Dashboard_is_readable_by_roles_with_project_request_access(string role)
     {
         await using var factory=new AuthApiFactory(role);using var client=factory.CreateClient(new(){HandleCookies=true});Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/v1/admin/dashboard")).StatusCode);var requested=await(await client.PostAsJsonAsync("/api/v1/auth/otp/request",new{channel="email",destination=factory.Auth.User.Email})).Content.ReadFromJsonAsync<OtpChallengeDto>();await client.PostAsJsonAsync("/api/v1/auth/otp/verify",new{challengeId=requested!.ChallengeId,code=factory.Email.Code});Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/api/v1/admin/dashboard")).StatusCode);Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("/api/v1/admin/dashboard?dateFrom=2026-08-18T00:00:00Z&dateTo=2026-08-17T00:00:00Z")).StatusCode);
+    }
+
+    /// <summary>Matriz de acceso por rol y módulo: debe coincidir con admin/src/ui/navConfig.ts.</summary>
+    [Theory]
+    [InlineData("Editor", "/api/v1/admin/dashboard", false)] [InlineData("Viewer", "/api/v1/admin/dashboard", false)]
+    [InlineData("Editor", "/api/v1/admin/project-requests", false)] [InlineData("Viewer", "/api/v1/admin/project-requests", false)]
+    [InlineData("Comercial", "/api/v1/admin/project-requests", true)] [InlineData("Admin", "/api/v1/admin/project-requests", true)]
+    [InlineData("Comercial", "/api/v1/admin/solutions", false)] [InlineData("Comercial", "/api/v1/admin/categories", false)]
+    [InlineData("Editor", "/api/v1/admin/solutions", true)] [InlineData("Viewer", "/api/v1/admin/categories", true)] [InlineData("Admin", "/api/v1/admin/solutions", true)]
+    [InlineData("Editor", "/api/v1/admin/leads/contacts", false)] [InlineData("Viewer", "/api/v1/admin/leads/events", false)] [InlineData("Editor", "/api/v1/admin/leads/venues", false)]
+    [InlineData("Comercial", "/api/v1/admin/users?page=1&pageSize=20", false)] [InlineData("Editor", "/api/v1/admin/users?page=1&pageSize=20", false)]
+    public async Task Module_endpoints_are_restricted_by_role(string role, string url, bool allowed)
+    {
+        await using var factory = new AuthApiFactory(role); using var client = factory.CreateClient(new() { HandleCookies = true });
+        var requested = await (await client.PostAsJsonAsync("/api/v1/auth/otp/request", new { channel = "email", destination = factory.Auth.User.Email })).Content.ReadFromJsonAsync<OtpChallengeDto>();
+        await client.PostAsJsonAsync("/api/v1/auth/otp/verify", new { challengeId = requested!.ChallengeId, code = factory.Email.Code });
+        var status = (await client.GetAsync(url)).StatusCode;
+        // Permitido = la autorización deja pasar (el handler puede fallar luego por la base falsa del test, pero nunca con 401/403).
+        if (allowed) Assert.True(status is not HttpStatusCode.Forbidden and not HttpStatusCode.Unauthorized, $"{role} {url}: {(int)status}");
+        else Assert.Equal(HttpStatusCode.Forbidden, status);
+    }
+
+    [Fact]
+    public async Task Editor_cannot_change_project_request_status()
+    {
+        await using var factory = new AuthApiFactory("Editor"); using var client = factory.CreateClient(new() { HandleCookies = true });
+        var requested = await (await client.PostAsJsonAsync("/api/v1/auth/otp/request", new { channel = "email", destination = factory.Auth.User.Email })).Content.ReadFromJsonAsync<OtpChallengeDto>();
+        await client.PostAsJsonAsync("/api/v1/auth/otp/verify", new { challengeId = requested!.ChallengeId, code = factory.Email.Code });
+        using var put = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/project-requests/{Guid.NewGuid()}/status") { Content = JsonContent.Create(new { status = "Contacted" }) }; put.Headers.Add("Origin", "http://localhost:5174");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(put)).StatusCode);
     }
 
     [Theory] [InlineData("Admin", HttpStatusCode.OK)] [InlineData("Viewer", HttpStatusCode.Forbidden)]

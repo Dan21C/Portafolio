@@ -18,6 +18,19 @@ public sealed class AuthServiceTests
     [Fact] public async Task EmailFailure_InvalidatesChallengeAndReturnsSafeError() { var f = new Fixture(); f.Email.Fail = true; var result = await f.Service.RequestOtpAsync(new("email", f.Repository.User.Email!), f.Context, default); Assert.False(result.Succeeded); Assert.Equal("email_delivery_failed", result.Error!.Code); Assert.NotNull(f.Repository.Challenge!.LockedAt); }
     [Fact] public async Task SessionStates_AreValidated() { var f = new Fixture(); var requested = await f.Request(); var verified = await f.Service.VerifyOtpAsync(new(requested.ChallengeId, f.Email.Code!), f.Context, default); Assert.NotNull(await f.Service.ValidateSessionAsync(verified.Value!.Token, default)); f.Repository.Session!.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1); Assert.Null(await f.Service.ValidateSessionAsync(verified.Value.Token, default)); f.Repository.Session.ExpiresAt = DateTimeOffset.UtcNow.AddHours(1); f.Repository.Session.RevokedAt = DateTimeOffset.UtcNow; Assert.Null(await f.Service.ValidateSessionAsync(verified.Value.Token, default)); }
     [Fact] public async Task Logout_RevokesSession() { var f = new Fixture(); var requested = await f.Request(); var verified = await f.Service.VerifyOtpAsync(new(requested.ChallengeId, f.Email.Code!), f.Context, default); await f.Service.LogoutAsync(verified.Value!.Token, f.Context, default); Assert.NotNull(f.Repository.Session!.RevokedAt); }
+    [Theory]
+    [InlineData("Admin", "content.read,content.write,project-request.read,project-request.write,leads.read,leads.write,users.manage")]
+    [InlineData("Comercial", "project-request.read,project-request.write,leads.read,leads.write")]
+    [InlineData("Editor", "content.read,content.write,content.publish,media.write")]
+    [InlineData("Viewer", "content.read")]
+    public void Roles_grant_only_their_modules(string role, string expected)
+    {
+        var permissions = AdminPermissions.ForRoles([role]);
+        foreach (var p in expected.Split(',')) Assert.Contains(p, permissions);
+        var modules = new[] { AdminPermissions.ContentRead, AdminPermissions.ProjectRequestRead, AdminPermissions.ProjectRequestWrite, AdminPermissions.LeadsRead, AdminPermissions.LeadsWrite, AdminPermissions.UserManage };
+        foreach (var p in modules.Where(m => !expected.Split(',').Contains(m))) Assert.DoesNotContain(p, permissions);
+    }
+
     [Theory] [InlineData("Admin", true, true)] [InlineData("Editor", true, false)] [InlineData("Viewer", false, false)] public void Roles_MapToExpectedPermissions(string role, bool write, bool delete) { var permissions = AdminPermissions.ForRoles([role]); Assert.Equal(write, permissions.Contains(AdminPermissions.ContentWrite)); Assert.Equal(delete, permissions.Contains(AdminPermissions.Delete)); Assert.Contains(AdminPermissions.Read, permissions); }
 
     private sealed class Fixture
