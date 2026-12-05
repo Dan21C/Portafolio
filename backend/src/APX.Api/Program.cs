@@ -78,6 +78,7 @@ builder.Services.AddAuthentication(AdminAuth.Scheme).AddScheme<AdminSessionSchem
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(AdminAuth.Read, policy => policy.RequireClaim("permission", AdminPermissions.Read));
+    options.AddPolicy(AdminAuth.ContentRead, policy => policy.RequireClaim("permission", AdminPermissions.ContentRead));
     options.AddPolicy(AdminAuth.ContentWrite, policy => policy.RequireClaim("permission", AdminPermissions.ContentWrite));
     options.AddPolicy(AdminAuth.Publish, policy => policy.RequireClaim("permission", AdminPermissions.Publish));
     options.AddPolicy(AdminAuth.Delete, policy => policy.RequireClaim("permission", AdminPermissions.Delete));

@@ -19,7 +19,7 @@ internal static class CatalogEndpoints
 
     public static IEndpointRouteBuilder MapAdminApi(this IEndpointRouteBuilder endpoints)
     {
-        var admin = endpoints.MapGroup("/api/v1/admin").WithTags("Admin Catalog").RequireAuthorization(AdminAuth.Read);
+        var admin = endpoints.MapGroup("/api/v1/admin").WithTags("Admin Catalog").RequireAuthorization(AdminAuth.ContentRead);
         admin.MapGet("/solutions", async ([AsParameters] AdminSolutionQuery query, AdminSolutionService service, CancellationToken ct) => (await service.GetAsync(query, ct)).ToHttp()).Produces<PagedResult<AdminSolutionListDto>>();
         admin.MapGet("/solutions/{id:guid}", async (Guid id, AdminSolutionService service, CancellationToken ct) => (await service.GetByIdAsync(id, ct)).ToHttp()).Produces<AdminSolutionDetailDto>().ProducesProblem(404);
         admin.MapPost("/solutions", async (CreateSolutionRequest request, AdminSolutionService service, CancellationToken ct) => (await service.CreateAsync(request, ct)).ToHttp(value => Results.Created($"/api/v1/admin/solutions/{value.Id}", value))).RequireAuthorization(AdminAuth.ContentWrite).Produces<AdminSolutionDetailDto>(201).ProducesProblem(400).ProducesProblem(409);
