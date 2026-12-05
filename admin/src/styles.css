@@ -40,3 +40,17 @@ button:disabled, input:disabled, textarea:disabled, select:disabled { opacity: .
 .leadWarning:is(small){display:block}.leadWarning:is(small) svg{vertical-align:-3px;margin-right:4px}
 #contactForm input,#contactForm select,#contactForm textarea,.leadModal input,.leadModal select,.leadModal textarea,.leadDetail .formcard input,.leadDetail .formcard select,.leadDetail .formcard textarea,.nextStepEditor input,.mappingGrid select,.leadImport select{font-weight:400}
 .leadDetail .formcard,.leadDetail>section{max-width:none}
+
+/* Fase 5: eventos, sedes y registro de correos */
+.venuesTable .tr{min-width:760px;grid-template-columns:1.4fr 1fr 1.4fr .7fr .5fr .6fr}.venuesTable .tr>span:first-child,.eventLeadsTable .tr>span:first-child{display:flex;flex-direction:column}
+.eventsTable .tr{min-width:900px;grid-template-columns:1.4fr 1.2fr 1.2fr 1fr .6fr .8fr .5fr}.eventLeadsTable .tr{min-width:700px;grid-template-columns:1.5fr 1.2fr .9fr .9fr 1fr}
+.leadsTable.selectable .tr{min-width:1090px;grid-template-columns:36px 1.5fr 1.1fr .9fr 1.1fr .5fr .9fr 1.1fr .8fr}.leadsTable .tr.selected{background:#f3f6ff}.leadsTable input[type=checkbox]{width:18px;height:18px}
+.bulkBar{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.7rem 1rem;margin-bottom:1rem;border-radius:.6rem;background:#111315;color:#fff}.bulkBar b{margin-right:auto}.bulkBar button:not(.dark){background:transparent;color:#fff;border-color:#555}.bulkBar svg{width:16px;height:16px;vertical-align:-3px;margin-right:.3rem}
+.bulkResultTable .tr{grid-template-columns:1.2fr .6fr 2fr}
+.leadBadge.event-prospect{background:#eef0f3;color:#344054}.leadBadge.event-in_campaign{background:#e8f1ff;color:#175cd3}.leadBadge.event-closed{background:#e9f7ef;color:#087443}.leadBadge.event-discarded{background:#eee;color:#666}
+.leadBadge.impact-high{background:#fdeceb;color:#b42318}.leadBadge.impact-medium{background:#fff1d6;color:#934f00}.leadBadge.impact-low{background:#eef0f3;color:#344054}
+.timeline li.timeline-inbound::before{background:#087443}.timeline b svg,.timeline small svg,.timeline .linkButton svg{width:14px;height:14px;vertical-align:-2px;margin-right:.3rem}.timeline .linkButton{align-self:flex-start;margin-top:.2rem}.repliedTag{color:#087443!important;font-weight:600}
+.dateFilter{display:flex;align-items:center;gap:.4rem;white-space:nowrap}.leadModal .leadWarning{display:flex;gap:.5rem;align-items:flex-start}
+@media(max-width:800px){.venuesTable .th,.eventsTable .th{display:none}}
+.headerActions button svg,.headerActions .dark svg{width:16px;height:16px;vertical-align:-3px;margin-right:.35rem}
+.leadsTable.selectable .tr>span:first-child{display:block}.leadsTable.selectable .tr>span:nth-child(2){display:flex;flex-direction:column}

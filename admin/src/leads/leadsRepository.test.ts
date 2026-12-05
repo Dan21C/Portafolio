@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminApiError } from '../api/apiClient';
 import { ApiLeadsRepository, toContactInput, type ContactDetail } from './leadsRepository';
 import { fromLocalInput, toLocalInput } from './leadDates';
-import { importConsentOptions, label, lifecycleStatusLabels, lifecycleStatusOrder, outcomeLabels } from './leadLabels';
+import { eventStatusLabels, importConsentOptions, label, lifecycleStatusLabels, lifecycleStatusOrder, outcomeLabels, replyOutcomes } from './leadLabels';
 
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const page = (items: unknown[] = []) => ({ items, page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 });
@@ -68,6 +68,33 @@ describe('leads API repository', () => {
     expect(form.has('segmentId')).toBe(false);
   });
 
+  it('sends the bulk sent-email and the reply to their endpoints', async () => {
+    fetchMock.mockImplementation(async () => json({ created: 1, skipped: 0, errors: 0, items: [] }));
+    await repo.bulkEmails(['a', 'b'], { subject: 'Propuesta', campaign: 'ANATO 1', eventId: null, allowDuplicate: false });
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('/api/v1/admin/leads/interactions/bulk');
+    expect(body(fetchMock.mock.calls[0])).toEqual({ contactIds: ['a', 'b'], email: { subject: 'Propuesta', campaign: 'ANATO 1', eventId: null, allowDuplicate: false } });
+    await repo.markReply('c', 'i', { outcome: 'replied_positive', content: 'Sí' });
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('/contacts/c/interactions/i/reply');
+    expect(body(fetchMock.mock.calls[1])).toEqual({ outcome: 'replied_positive', content: 'Sí' });
+  });
+
+  it('surfaces the 72-hour duplicate so the form can offer to register anyway', async () => {
+    fetchMock.mockResolvedValue(json({ code: 'duplicate_campaign_email', detail: 'Este contacto ya tiene un correo de la campaña "X"…' }, 409));
+    await expect(repo.addInteraction('c', { channel: 'email', direction: 'outbound', outcome: 'sent', campaign: 'X' })).rejects.toMatchObject<Partial<AdminApiError>>({ status: 409, code: 'duplicate_campaign_email' });
+  });
+
+  it('filters events by status, city and date range and wraps updates with the row version', async () => {
+    fetchMock.mockImplementation(async () => json(page()));
+    await repo.getEvents({ status: 'in_campaign', city: 'Bogotá', from: '2027-01-01', to: '', search: '' });
+    const url = String(fetchMock.mock.calls[0]?.[0]);
+    expect(url).toContain('/events?'); expect(url).toContain('status=in_campaign'); expect(url).toContain('from=2027-01-01');
+    expect(url).not.toContain('to='); expect(url).not.toContain('search=');
+    await repo.updateEvent('e', { name: 'ANATO', edition: 2027 }, '5');
+    expect(body(fetchMock.mock.calls[1])).toEqual({ event: { name: 'ANATO', edition: 2027 }, rowVersion: '5' });
+    await repo.updateVenue('v', { name: 'Corferias' }, '6');
+    expect(body(fetchMock.mock.calls[2])).toEqual({ venue: { name: 'Corferias' }, rowVersion: '6' });
+  });
+
   it('builds the full contact input from the detail so a PUT does not wipe fields', () => {
     const detail = { firstName: 'Ana', company: { id: 'co' }, segmentId: 'seg', eventId: null, tags: ['feria'], marketingConsent: true, nextStepAt: '2026-12-10T14:00:00Z', hasWhatsapp: false, whatsappOptIn: false } as unknown as ContactDetail;
     const input = toContactInput(detail);
@@ -89,5 +116,7 @@ describe('lead helpers', () => {
     expect(label(outcomeLabels, 'nuevo_valor')).toBe('nuevo_valor');
     expect(label(outcomeLabels, null)).toBe('—');
     expect(importConsentOptions).not.toContain('opted_in');
+    expect(replyOutcomes.every((outcome) => outcomeLabels[outcome])).toBe(true);
+    expect(Object.keys(eventStatusLabels)).toEqual(['prospect', 'in_campaign', 'closed', 'discarded']);
   });
 });

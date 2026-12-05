@@ -54,7 +54,11 @@ public sealed record ContactDetailDto(
     int LeadScore, bool NeedsReview, bool IsBlocked, int AttemptsCount, DateTimeOffset? FirstContactAt, DateTimeOffset? LastContactAt, DateTimeOffset? LastReplyAt,
     DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, Guid? SequenceId, int? SequenceStep, IReadOnlyList<string> Tags, string? Notes,
     IReadOnlyList<string> AllowedTransitions, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    IReadOnlyList<InteractionDto> Interactions, IReadOnlyList<StatusHistoryDto> StatusHistory, IReadOnlyList<OpportunitySummaryDto> Opportunities, string RowVersion);
+    IReadOnlyList<InteractionDto> Interactions, IReadOnlyList<StatusHistoryDto> StatusHistory, IReadOnlyList<OpportunitySummaryDto> Opportunities, string RowVersion)
+{
+    /// <summary>Nombre del evento con su edición (también si el evento está descartado y no sale en las opciones).</summary>
+    public string? EventName { get; init; }
+}
 
 public sealed record InteractionResultDto(InteractionDto Interaction, bool Created, Guid? OpportunityId, ContactDetailDto Contact);
 

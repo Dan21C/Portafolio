@@ -56,7 +56,7 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
 
     public async Task<ContactDetailDto?> GetContactDetailAsync(Guid id, DateTimeOffset now, CancellationToken ct)
     {
-        var c = await db.Contacts.AsNoTracking().Include(x => x.Company).Include(x => x.Owner).Include(x => x.Source).SingleOrDefaultAsync(x => x.Id == id, ct);
+        var c = await db.Contacts.AsNoTracking().Include(x => x.Company).Include(x => x.Owner).Include(x => x.Source).Include(x => x.Event).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return null;
         var interactions = await db.Interactions.AsNoTracking().Where(x => x.ContactId == id).OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.CreatedAt)
             .Select(x => new { x.Id, x.Channel, x.Direction, x.Outcome, x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, UserName = x.User != null ? x.User.DisplayName : null, x.CreatedByType, x.CreatedByAgent, x.CreatedAt,
@@ -78,7 +78,7 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
                 x.Campaign, x.EventId, x.EventName is null ? null : EventRules.DisplayName(x.EventName, x.EventEdition), x.Sender, x.InReplyToId)).ToList(),
             history.Select(x => new StatusHistoryDto(x.Id, LeadEnum.Text(x.FromStatus), LeadEnum.Text(x.ToStatus), x.Reason, LeadEnum.Text(x.ChangedByType), x.ChangedByUserId, x.UserName, x.ChangedByAgent, x.ChangedAt)).ToList(),
             opportunities.Select(x => new OpportunitySummaryDto(x.Id, x.Title, LeadEnum.Text(x.Stage), LeadEnum.Text(x.ServiceType), x.EstimatedValue, x.Currency, x.ExpectedCloseDate, x.CreatedAt)).ToList(),
-            c.Version.ToString());
+            c.Version.ToString()) { EventName = c.Event is null ? null : EventRules.DisplayName(c.Event.Name, c.Event.Edition) };
     }
 
     public async Task<PagedResult<CompanyListItemDto>> GetCompaniesAsync(CompanyQuery q, CancellationToken ct)
