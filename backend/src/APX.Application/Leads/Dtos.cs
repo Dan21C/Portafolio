@@ -4,7 +4,11 @@ namespace APX.Application.Leads;
 
 // Los enums viajan como texto snake_case (ver LeadEnum). Las fechas, en ISO 8601 con desfase.
 
-public sealed record LeadOptions(CadencePolicy Cadence, LeadScoreWeights ScoreWeights, string DefaultPhoneCountryCode = "57");
+public sealed record LeadOptions(CadencePolicy Cadence, LeadScoreWeights ScoreWeights, string DefaultPhoneCountryCode = "57")
+{
+    /// <summary>Remitente por defecto de los correos que se registran como enviados.</summary>
+    public string DefaultSender { get; init; } = "contacto@apxtech.com.co";
+}
 
 // Empresas
 public sealed record CompanyInput(string Name, string? LegalName, string? TaxId, string? Domain, string? Industry, string? SizeRange, string? Country, string? State, string? City, string? Website, string? LinkedinUrl, string? IcpFit, IReadOnlyList<string>? Technologies, string? Notes);
@@ -25,7 +29,9 @@ public sealed record ContactInput(
     DateTimeOffset? NextStepAt, string? NextStepNote, IReadOnlyList<string>? Tags, string? Notes, bool? MarketingConsent = null);
 public sealed record UpdateContactDto(ContactInput Contact, string RowVersion);
 public sealed record ChangeContactStatusDto(string Status, string? Reason, DateTimeOffset? NextStepAt, string? NextStepNote, Guid? SequenceId, string RowVersion);
-public sealed record CreateInteractionDto(string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset? OccurredAt, string? ExternalMessageId, Guid? OpportunityId, DateTimeOffset? NextStepAt, string? NextStepNote);
+/// <summary>Campaign, EventId y Sender aplican sobre todo a correos. AllowDuplicate registra aunque ya haya un correo de la misma campaña en las últimas 72 h.</summary>
+public sealed record CreateInteractionDto(string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset? OccurredAt, string? ExternalMessageId, Guid? OpportunityId, DateTimeOffset? NextStepAt, string? NextStepNote,
+    string? Campaign = null, Guid? EventId = null, string? Sender = null, bool AllowDuplicate = false);
 
 public sealed record ContactQuery(string? Status, Guid? OwnerId, Guid? SegmentId, Guid? EventId, Guid? SourceId, Guid? CompanyId, bool? NeedsReview, bool? Overdue, string? Search, string Sort = "newest", int Page = 1, int PageSize = 20)
 {
@@ -35,7 +41,8 @@ public sealed record ContactQuery(string? Status, Guid? OwnerId, Guid? SegmentId
 public sealed record ContactListItemDto(Guid Id, string DisplayName, string? Email, string? Phone, string? JobTitle, Guid? CompanyId, string? CompanyName, string LifecycleStatus, string EmailStatus, bool NeedsReview, int LeadScore, Guid? OwnerId, string? OwnerName, Guid? SourceId, string? SourceName, int AttemptsCount, DateTimeOffset? LastContactAt, DateTimeOffset? NextStepAt, string? NextStepNote, bool IsOverdue, DateTimeOffset CreatedAt, string RowVersion);
 
 public sealed record CompanySummaryDto(Guid Id, string Name, string? Domain, string? Industry, string? SizeRange, string IcpFit);
-public sealed record InteractionDto(Guid Id, string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset OccurredAt, string? ExternalMessageId, Guid? OpportunityId, Guid? UserId, string? UserName, string CreatedByType, string? CreatedByAgent, DateTimeOffset CreatedAt);
+public sealed record InteractionDto(Guid Id, string Channel, string Direction, string Outcome, string? Subject, string? Content, DateTimeOffset OccurredAt, string? ExternalMessageId, Guid? OpportunityId, Guid? UserId, string? UserName, string CreatedByType, string? CreatedByAgent, DateTimeOffset CreatedAt,
+    string? Campaign, Guid? EventId, string? EventName, string? Sender, Guid? InReplyToId);
 public sealed record StatusHistoryDto(Guid Id, string? FromStatus, string ToStatus, string? Reason, string ChangedByType, Guid? ChangedByUserId, string? ChangedByUserName, string? ChangedByAgent, DateTimeOffset ChangedAt);
 public sealed record OpportunitySummaryDto(Guid Id, string Title, string Stage, string? ServiceType, decimal? EstimatedValue, string Currency, DateOnly? ExpectedCloseDate, DateTimeOffset CreatedAt);
 public sealed record ContactDetailDto(

@@ -3,7 +3,7 @@ using APX.Domain.Leads;
 
 namespace APX.Application.Leads;
 
-public enum SaveStatus { Saved, Concurrency, DuplicateEmail, DuplicateDomain, DuplicateExternalMessage, ConstraintViolation }
+public enum SaveStatus { Saved, Concurrency, DuplicateEmail, DuplicateDomain, DuplicateExternalMessage, DuplicateVenue, DuplicateEvent, ConstraintViolation }
 public enum LeadReference { Source, Segment, Event, Owner, Sequence, Opportunity }
 public sealed record PendingProjectRequest(Guid Id, string RequestNumber, string Name, string? Company, string Email, string Phone, string City, DateTimeOffset CreatedAt);
 
@@ -25,6 +25,12 @@ public interface ILeadsRepository
 
     /// <summary>Contacto rastreado con su empresa, sus interacciones y su secuencia con los pasos.</summary>
     Task<Contact?> GetContactForUpdateAsync(Guid id, CancellationToken ct);
+    /// <summary>Varios contactos rastreados (registro masivo). Los que no existen no vienen.</summary>
+    Task<IReadOnlyList<Contact>> GetContactsForUpdateAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+    /// <summary>Último correo saliente de la campaña por contacto, entre from y to (regla anti-duplicado).</summary>
+    Task<IReadOnlyDictionary<Guid, DateTimeOffset>> LastCampaignEmailsAsync(IReadOnlyCollection<Guid> contactIds, string campaign, DateTimeOffset from, DateTimeOffset to, CancellationToken ct);
+    /// <summary>Interacción sin rastrear, con el id de su respuesta si ya la tiene.</summary>
+    Task<(Interaction Interaction, Guid? ReplyId)?> GetInteractionWithReplyAsync(Guid id, CancellationToken ct);
     Task<Contact?> FindContactByEmailAsync(string email, CancellationToken ct);
     Task<Company?> GetCompanyForUpdateAsync(Guid id, CancellationToken ct);
     Task<Company?> FindCompanyByDomainAsync(string domain, CancellationToken ct);

@@ -98,6 +98,10 @@ public static class ContactRules
     /// Regla 6: efectos de una interacción sobre el contacto. Devuelve true si hay que crear una oportunidad en etapa meeting
     /// (la creación y la transacción las maneja Application).
     /// </summary>
+    private static string FirstContactReason(Interaction interaction) => interaction.Channel == InteractionChannel.Email
+        ? (interaction.Campaign is { Length: > 0 } campaign ? $"Correo enviado ({campaign})" : "Correo enviado")
+        : "Primer contacto registrado";
+
     public static bool ApplyInteraction(Contact contact, Interaction interaction, Actor actor, DateTimeOffset now)
     {
         contact.Raise(new InteractionRegistered(contact.Id, interaction.Id, interaction.Channel, interaction.Direction, interaction.Outcome, now));
@@ -108,7 +112,7 @@ public static class ContactRules
             contact.AttemptsCount++;
             contact.FirstContactAt ??= interaction.OccurredAt;
             if (contact.LastContactAt is null || interaction.OccurredAt > contact.LastContactAt) contact.LastContactAt = interaction.OccurredAt;
-            if (contact.LifecycleStatus == LifecycleStatus.New && interaction.Outcome != InteractionOutcome.Bounced) ContactLifecycle.Force(contact, LifecycleStatus.Contacted, actor, now, "Primer contacto registrado");
+            if (contact.LifecycleStatus == LifecycleStatus.New && interaction.Outcome != InteractionOutcome.Bounced) ContactLifecycle.Force(contact, LifecycleStatus.Contacted, actor, now, FirstContactReason(interaction));
         }
 
         if (interaction.Outcome == InteractionOutcome.Bounced)

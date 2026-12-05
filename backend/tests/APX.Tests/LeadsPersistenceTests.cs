@@ -30,7 +30,7 @@ public sealed class LeadsPersistenceTests
         Assert.Contains("Admin", roles); Assert.Contains("Editor", roles); Assert.Contains("Viewer", roles); Assert.Contains("Comercial", roles);
         Assert.Equal(4, await db.LeadSources.CountAsync(x => new[] { "Manual", "Hunter – carga CSV", "Referido", "Formulario web" }.Contains(x.Name)));
         var anato = await db.LeadEvents.Include(x => x.Venue).SingleAsync(x => x.Id == LeadsDevelopmentSeed.EventId);
-        Assert.Equal(EventStatus.Verified, anato.Status); Assert.Equal("Corferias", anato.Venue!.Name); Assert.Single(anato.Sources);
+        Assert.Equal(EventStatus.Prospect, anato.Status); Assert.Equal("Corferias", anato.Venue!.Name); Assert.Single(anato.Sources);
         Assert.Equal(4, await db.SequenceSteps.CountAsync(x => x.SequenceId == LeadsDevelopmentSeed.SequenceId));
         Assert.Equal(SegmentStatus.Draft, (await db.Segments.SingleAsync(x => x.Id == LeadsDevelopmentSeed.SegmentId)).Status);
     }

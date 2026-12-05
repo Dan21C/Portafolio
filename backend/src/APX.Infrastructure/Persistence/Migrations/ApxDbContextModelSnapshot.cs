@@ -1556,6 +1556,11 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Campaign")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("campaign");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -1592,10 +1597,18 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("direction");
 
+                    b.Property<Guid?>("EventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("event_id");
+
                     b.Property<string>("ExternalMessageId")
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("external_message_id");
+
+                    b.Property<Guid?>("InReplyToId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("in_reply_to_id");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamptz")
@@ -1610,6 +1623,11 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("outcome");
+
+                    b.Property<string>("Sender")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("sender");
 
                     b.Property<string>("Subject")
                         .HasMaxLength(500)
@@ -1626,6 +1644,12 @@ namespace APX.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("EventId")
+                        .HasDatabaseName("ix_interactions_event_id");
+
+                    b.HasIndex("InReplyToId")
+                        .HasDatabaseName("ix_interactions_in_reply_to_id");
+
                     b.HasIndex("OpportunityId")
                         .HasDatabaseName("ix_interactions_opportunity_id");
 
@@ -1638,6 +1662,10 @@ namespace APX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ContactId", "OccurredAt")
                         .HasDatabaseName("ix_interactions_contact_occurred_at");
+
+                    b.HasIndex("ContactId", "Campaign", "OccurredAt")
+                        .HasDatabaseName("ix_interactions_contact_campaign_occurred_at")
+                        .HasFilter("campaign IS NOT NULL");
 
                     b.ToTable("interactions", null, t =>
                         {
@@ -1744,6 +1772,11 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("format");
 
+                    b.Property<string>("Impact")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("impact");
+
                     b.Property<DateTimeOffset?>("LastVerifiedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("last_verified_at");
@@ -1759,6 +1792,11 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)")
                         .HasColumnName("normalized_name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("notes");
 
                     b.Property<string>("Organizer")
                         .HasMaxLength(250)
@@ -1847,9 +1885,11 @@ namespace APX.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_events_format", "format IN ('in_person', 'hybrid', 'virtual')");
 
+                            t.HasCheckConstraint("ck_events_impact", "impact IS NULL OR impact IN ('low', 'medium', 'high')");
+
                             t.HasCheckConstraint("ck_events_relevance_score", "relevance_score IS NULL OR relevance_score BETWEEN 1 AND 5");
 
-                            t.HasCheckConstraint("ck_events_status", "status IN ('detected', 'verified', 'discarded', 'past')");
+                            t.HasCheckConstraint("ck_events_status", "status IN ('prospect', 'in_campaign', 'closed', 'discarded')");
                         });
                 });
 
@@ -2283,6 +2323,11 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("address");
+
                     b.Property<int?>("Capacity")
                         .HasColumnType("integer")
                         .HasColumnName("capacity");
@@ -2313,9 +2358,20 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(250)")
                         .HasColumnName("normalized_name");
 
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("notes");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<string>("Website")
                         .HasMaxLength(500)
@@ -2840,6 +2896,16 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("APX.Domain.Leads.LeadEvent", "Event")
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("APX.Domain.Leads.Interaction", "InReplyTo")
+                        .WithMany()
+                        .HasForeignKey("InReplyToId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("APX.Domain.Leads.Opportunity", "Opportunity")
                         .WithMany()
                         .HasForeignKey("OpportunityId")
@@ -2851,6 +2917,10 @@ namespace APX.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Contact");
+
+                    b.Navigation("Event");
+
+                    b.Navigation("InReplyTo");
 
                     b.Navigation("Opportunity");
 

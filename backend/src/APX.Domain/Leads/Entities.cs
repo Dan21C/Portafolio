@@ -124,6 +124,15 @@ public sealed class Interaction : IAuditable
     public string? ExternalMessageId { get; set; }
     public ActorType CreatedByType { get; set; } = ActorType.User;
     public string? CreatedByAgent { get; set; }
+    /// <summary>Campaña o plantilla del correo. Con el contacto, es la llave de la regla anti-duplicado de 72 h.</summary>
+    public string? Campaign { get; set; }
+    public Guid? EventId { get; set; }
+    public LeadEvent? Event { get; set; }
+    /// <summary>Remitente del correo saliente (p. ej. contacto@apxtech.com.co).</summary>
+    public string? Sender { get; set; }
+    /// <summary>En una respuesta: el correo saliente que se está respondiendo.</summary>
+    public Guid? InReplyToId { get; set; }
+    public Interaction? InReplyTo { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 
@@ -197,7 +206,9 @@ public sealed class LeadEvent : IAuditable, ISoftDeletable
     public string? RelevanceReason { get; set; }
     public List<string> Sources { get; set; } = [];
     public Confidence? Confidence { get; set; }
-    public EventStatus Status { get; set; } = EventStatus.Detected;
+    public EventStatus Status { get; set; } = EventStatus.Prospect;
+    public EventImpact? Impact { get; set; }
+    public string? Notes { get; set; }
     public DateTimeOffset? LastVerifiedAt { get; set; }
     public ActorType CreatedByType { get; set; } = ActorType.User;
     public string? CreatedByAgent { get; set; }
@@ -214,10 +225,13 @@ public sealed class Venue : IAuditable
     public string NormalizedName { get; set; } = string.Empty;
     public string? City { get; set; }
     public string? Country { get; set; }
+    public string? Address { get; set; }
     public int? Capacity { get; set; }
     public string? Website { get; set; }
+    public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    public uint Version { get; private set; }
 }
 
 public sealed class Segment : IAuditable, ISoftDeletable
