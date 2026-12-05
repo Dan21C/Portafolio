@@ -124,7 +124,9 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
     }
 
     /// <summary>Regla 6: registra la interacción y aplica sus efectos sobre el contacto en la misma transacción.</summary>
-    public async Task<Result<InteractionResultDto>> AddInteractionAsync(Guid contactId, CreateInteractionDto request, Actor actor, CancellationToken ct)
+    public async Task<Result<InteractionResultDto>> AddInteractionAsync(Guid contactId, CreateInteractionDto request, Actor actor, CancellationToken ct) => await AddInteractionAsync(contactId, request, actor, ct, inReplyTo: null);
+
+    private async Task<Result<InteractionResultDto>> AddInteractionAsync(Guid contactId, CreateInteractionDto request, Actor actor, CancellationToken ct, Guid? inReplyTo)
     {
         var errors = new FieldErrors();
         var channel = errors.Enum<InteractionChannel>("channel", request.Channel);
@@ -137,6 +139,8 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
         var content = errors.Text("content", request.Content, 20000);
         var externalId = errors.Text("externalMessageId", request.ExternalMessageId, 300);
         var note = errors.Text("nextStepNote", request.NextStepNote, 500);
+        var campaign = errors.Text("campaign", request.Campaign, 200);
+        var sender = Sender(errors, request.Sender, channel, direction);
         var now = clock.GetUtcNow();
         if (request.OccurredAt > now.AddMinutes(5)) errors.Add("occurredAt", "No puede estar en el futuro.");
         if (direction == InteractionDirection.Outbound && outcome is InteractionOutcome.RepliedPositive or InteractionOutcome.RepliedNeutral or InteractionOutcome.RepliedNegative or InteractionOutcome.UnsubscribeRequest)
@@ -153,12 +157,19 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
             return Result<InteractionResultDto>.Failure(LeadErrors.Rule("contact_blocked", "El contacto pidió no ser contactado; no se pueden registrar contactos salientes."));
         if (request.OpportunityId is { } opportunityId && !await repository.ExistsAsync(LeadReference.Opportunity, opportunityId, ct))
             return Result<InteractionResultDto>.Failure(LeadErrors.Rule("opportunity_not_found", "La oportunidad no existe."));
+        if (request.EventId is { } eventId && !await repository.ExistsAsync(LeadReference.Event, eventId, ct))
+            return Result<InteractionResultDto>.Failure(Errors.Validation("Interacción no válida.", new Dictionary<string, string[]> { ["eventId"] = ["No existe."] }));
+        var occurredAt = (request.OccurredAt ?? now).ToUniversalTime();
+        if (IsCampaignEmail(channel!.Value, direction!.Value, campaign) && !request.AllowDuplicate
+            && (await repository.LastCampaignEmailsAsync([contact.Id], campaign!, occurredAt - EmailLogRules.DuplicateWindow, occurredAt + EmailLogRules.DuplicateWindow, ct)).TryGetValue(contact.Id, out var previous))
+            return Result<InteractionResultDto>.Failure(DuplicateCampaign(campaign!, previous));
 
         var interaction = new Interaction
         {
             Id = Guid.NewGuid(), ContactId = contact.Id, OpportunityId = request.OpportunityId, UserId = actor.UserId,
             Channel = channel!.Value, Direction = direction!.Value, Outcome = outcome!.Value, Subject = subject, Content = content,
-            OccurredAt = (request.OccurredAt ?? now).ToUniversalTime(), ExternalMessageId = externalId, CreatedByType = actor.Type, CreatedByAgent = actor.AgentName, CreatedAt = now, UpdatedAt = now,
+            OccurredAt = occurredAt, ExternalMessageId = externalId, CreatedByType = actor.Type, CreatedByAgent = actor.AgentName, CreatedAt = now, UpdatedAt = now,
+            Campaign = campaign, Sender = sender, InReplyToId = inReplyTo, EventId = request.EventId ?? (channel == InteractionChannel.Email ? contact.EventId : null),
         };
         repository.Add(interaction);
         contact.Interactions.Add(interaction);
@@ -192,6 +203,114 @@ public sealed class ContactService(ILeadsRepository repository, LeadOptions opti
         var dto = await repository.GetInteractionAsync(interaction.Id, ct);
         var detail = await repository.GetContactDetailAsync(contact.Id, clock.GetUtcNow(), ct);
         return Result<InteractionResultDto>.Success(new(dto!, true, opportunityCreated, detail!));
+    }
+
+    /// <summary>
+    /// Registro masivo de un correo enviado. Cada contacto queda creado, omitido (duplicado de campaña, bloqueado o sin correo)
+    /// o con error (no existe). Los creados se guardan en una sola transacción: si falla, no se guarda ninguno.
+    /// </summary>
+    public async Task<Result<BulkEmailResultDto>> BulkRegisterEmailsAsync(BulkSentEmailDto request, Actor actor, CancellationToken ct)
+    {
+        const int max = 200;
+        var errors = new FieldErrors();
+        var ids = (request.ContactIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) errors.Add("contactIds", "Elige al menos un contacto.");
+        if (ids.Count > max) errors.Add("contactIds", $"Máximo {max} contactos por registro.");
+        var email = request.Email;
+        if (email is null) errors.Add("email", "Obligatorio.");
+        var subject = errors.Text("email.subject", email?.Subject, 300, required: true);
+        var campaign = errors.Text("email.campaign", email?.Campaign, 200);
+        var content = errors.Text("email.notes", email?.Notes, 20000);
+        var sender = Sender(errors, email?.Sender, InteractionChannel.Email, InteractionDirection.Outbound);
+        var now = clock.GetUtcNow();
+        if (email?.SentAt > now.AddMinutes(5)) errors.Add("email.sentAt", "No puede estar en el futuro.");
+        if (email?.EventId is { } eventId && !await repository.ExistsAsync(LeadReference.Event, eventId, ct)) errors.Add("email.eventId", "No existe.");
+        if (errors.Any) return Result<BulkEmailResultDto>.Failure(errors.ToError("Registro masivo no válido."));
+
+        var sentAt = (email!.SentAt ?? now).ToUniversalTime();
+        var contacts = (await repository.GetContactsForUpdateAsync(ids, ct)).ToDictionary(x => x.Id);
+        var previous = campaign is null || email.AllowDuplicate ? new Dictionary<Guid, DateTimeOffset>()
+            : await repository.LastCampaignEmailsAsync(contacts.Keys, campaign, sentAt - EmailLogRules.DuplicateWindow, sentAt + EmailLogRules.DuplicateWindow, ct);
+
+        var items = new List<BulkEmailItemDto>();
+        var created = new List<(Guid ContactId, Interaction Interaction)>();
+        foreach (var id in ids)
+        {
+            if (!contacts.TryGetValue(id, out var contact)) { items.Add(new(id, "error", "contact_not_found", "El contacto no existe.", null)); continue; }
+            if (ContactRules.IsBlocked(contact)) { items.Add(new(id, "skipped", "contact_blocked", "Pidió no ser contactado.", null)); continue; }
+            if (contact.Email is null) { items.Add(new(id, "skipped", "no_email", "No tiene correo.", null)); continue; }
+            if (contact.EmailStatus == EmailStatus.Invalid) { items.Add(new(id, "skipped", "email_invalid", "Su correo es inválido.", null)); continue; }
+            if (previous.TryGetValue(id, out var last)) { items.Add(new(id, "skipped", "duplicate_campaign_email", DuplicateCampaign(campaign!, last).Detail, null)); continue; }
+
+            var interaction = new Interaction
+            {
+                Id = Guid.NewGuid(), ContactId = id, UserId = actor.UserId, Channel = InteractionChannel.Email, Direction = InteractionDirection.Outbound, Outcome = InteractionOutcome.Sent,
+                Subject = subject, Content = content, OccurredAt = sentAt, Campaign = campaign, Sender = sender, EventId = email.EventId ?? contact.EventId,
+                CreatedByType = actor.Type, CreatedByAgent = actor.AgentName, CreatedAt = now, UpdatedAt = now,
+            };
+            repository.Add(interaction);
+            contact.Interactions.Add(interaction);
+            ContactRules.ApplyInteraction(contact, interaction, actor, now);
+            Finish(contact, actor, now);
+            created.Add((id, interaction));
+        }
+
+        if (created.Count > 0)
+        {
+            var saved = await repository.SaveAsync(ct);
+            if (saved != SaveStatus.Saved)
+            {
+                repository.Reset();
+                var reason = LeadErrors.FromSave(saved).Detail;
+                var failed = created.Select(x => x.ContactId).ToHashSet();
+                items = items.Where(x => !failed.Contains(x.ContactId)).Concat(created.Select(x => new BulkEmailItemDto(x.ContactId, "error", "not_saved", $"No se guardó ninguno: {reason}", null))).ToList();
+                created.Clear();
+            }
+            else items.AddRange(created.Select(x => new BulkEmailItemDto(x.ContactId, "created", null, null, x.Interaction.Id)));
+        }
+        var ordered = ids.Select(id => items.First(x => x.ContactId == id)).ToList();
+        return Result<BulkEmailResultDto>.Success(new(ordered.Count(x => x.Result == "created"), ordered.Count(x => x.Result == "skipped"), ordered.Count(x => x.Result == "error"), ordered));
+    }
+
+    /// <summary>Marca la respuesta a un correo saliente: crea la interacción entrante enlazada y el contacto pasa a respondió.</summary>
+    public async Task<Result<InteractionResultDto>> MarkReplyAsync(Guid contactId, Guid interactionId, MarkReplyDto request, Actor actor, CancellationToken ct)
+    {
+        var errors = new FieldErrors();
+        var outcome = errors.Enum<InteractionOutcome>("outcome", request.Outcome);
+        if (outcome is null && !errors.Any) errors.Add("outcome", "Obligatorio.");
+        else if (outcome is { } value && !EmailLogRules.ReplyOutcomes.Contains(value)) errors.Add("outcome", "Usa una respuesta: positiva, neutral, negativa, reunión agendada o pidió la baja.");
+        if (request.RepliedAt > clock.GetUtcNow().AddMinutes(5)) errors.Add("repliedAt", "No puede estar en el futuro.");
+        if (errors.Any) return Result<InteractionResultDto>.Failure(errors.ToError("Respuesta no válida."));
+
+        var found = await repository.GetInteractionWithReplyAsync(interactionId, ct);
+        if (found is not { } original || original.Interaction.ContactId != contactId) return Result<InteractionResultDto>.Failure(Errors.NotFound("interaction_not_found", "El correo no existe en este contacto."));
+        if (original.Interaction is not { Channel: InteractionChannel.Email, Direction: InteractionDirection.Outbound })
+            return Result<InteractionResultDto>.Failure(LeadErrors.Rule("not_an_outbound_email", "Solo se puede marcar la respuesta de un correo enviado."));
+        if (original.ReplyId is not null) return Result<InteractionResultDto>.Failure(Errors.Conflict("reply_exists", "Ese correo ya tiene una respuesta registrada."));
+        var repliedAt = (request.RepliedAt ?? clock.GetUtcNow()).ToUniversalTime();
+        if (repliedAt < original.Interaction.OccurredAt) return Result<InteractionResultDto>.Failure(Errors.Validation("Respuesta no válida.", new Dictionary<string, string[]> { ["repliedAt"] = ["No puede ser anterior al envío del correo."] }));
+
+        var subject = original.Interaction.Subject is { } s ? (s.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? s : $"Re: {s}") : null;
+        var result = await AddInteractionAsync(contactId, new CreateInteractionDto("email", "inbound", LeadEnum.Text(outcome!.Value), subject?[..Math.Min(subject.Length, 300)], request.Content, repliedAt, null, null, request.NextStepAt, request.NextStepNote,
+            original.Interaction.Campaign, original.Interaction.EventId), actor, ct, inReplyTo: interactionId);
+        return result;
+    }
+
+    private static bool IsCampaignEmail(InteractionChannel channel, InteractionDirection direction, string? campaign) =>
+        channel == InteractionChannel.Email && direction == InteractionDirection.Outbound && campaign is not null;
+
+    private static AppError DuplicateCampaign(string campaign, DateTimeOffset previous) =>
+        Errors.Conflict("duplicate_campaign_email", $"Este contacto ya tiene un correo de la campaña \"{campaign}\" del {TimeZoneInfo.ConvertTime(previous, ContactRules.BogotaTimeZone()):dd/MM/yyyy HH:mm}; espera 72 horas entre envíos.");
+
+    /// <summary>Remitente de un correo saliente: el indicado o el configurado. En otros canales se ignora.</summary>
+    private string? Sender(FieldErrors errors, string? value, InteractionChannel? channel, InteractionDirection? direction)
+    {
+        if (channel != InteractionChannel.Email || direction != InteractionDirection.Outbound) return null;
+        var text = errors.Text("sender", value, 320);
+        if (text is null) return options.DefaultSender;
+        var normalized = Normalize.Email(text);
+        if (normalized is null) errors.Add("sender", "Correo no válido.");
+        return normalized;
     }
 
     public async Task<Result> DeleteAsync(Guid id, string? rowVersion, CancellationToken ct)

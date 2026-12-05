@@ -36,6 +36,33 @@ internal static class LeadsEndpoints
         contacts.MapPost("/{id:guid}/interactions", async (Guid id, CreateInteractionDto request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
             (await service.AddInteractionAsync(id, request, Actor(user), ct)).ToHttp(value => value.Created ? Results.Created($"/api/v1/admin/leads/contacts/{id}", value) : Results.Ok(value)))
             .RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        contacts.MapPost("/{id:guid}/interactions/{interactionId:guid}/reply", async (Guid id, Guid interactionId, MarkReplyDto request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
+            (await service.MarkReplyAsync(id, interactionId, request, Actor(user), ct)).ToHttp(value => Results.Created($"/api/v1/admin/leads/contacts/{id}", value)))
+            .RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+
+        // Registro masivo de un correo enviado: 200 con el resultado por contacto (creado, omitido o error).
+        leads.MapPost("/interactions/bulk", async (BulkSentEmailDto request, ClaimsPrincipal user, ContactService service, CancellationToken ct) =>
+            (await service.BulkRegisterEmailsAsync(request, Actor(user), ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400);
+
+        var venues = leads.MapGroup("/venues");
+        venues.MapGet("/", async ([AsParameters] VenueQuery query, LeadEventService service, CancellationToken ct) => (await service.ListVenuesAsync(query, ct)).ToHttp());
+        venues.MapGet("/{id:guid}", async (Guid id, LeadEventService service, CancellationToken ct) => (await service.GetVenueAsync(id, ct)).ToHttp()).ProducesProblem(404);
+        venues.MapPost("/", async (VenueInput request, LeadEventService service, CancellationToken ct) =>
+            (await service.CreateVenueAsync(request, ct)).ToHttp(value => Results.Created($"/api/v1/admin/leads/venues/{value.Id}", value))).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(409);
+        venues.MapPut("/{id:guid}", async (Guid id, UpdateVenueDto request, LeadEventService service, CancellationToken ct) =>
+            (await service.UpdateVenueAsync(id, request, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        venues.MapDelete("/{id:guid}", async (Guid id, [FromQuery] string? rowVersion, LeadEventService service, CancellationToken ct) =>
+            (await service.DeleteVenueAsync(id, rowVersion, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(404).ProducesProblem(409);
+
+        var events = leads.MapGroup("/events");
+        events.MapGet("/", async ([AsParameters] EventQuery query, LeadEventService service, CancellationToken ct) => (await service.ListEventsAsync(query, ct)).ToHttp());
+        events.MapGet("/{id:guid}", async (Guid id, LeadEventService service, CancellationToken ct) => (await service.GetEventAsync(id, ct)).ToHttp()).ProducesProblem(404);
+        events.MapPost("/", async (EventInput request, ClaimsPrincipal user, LeadEventService service, CancellationToken ct) =>
+            (await service.CreateEventAsync(request, Actor(user), ct)).ToHttp(value => Results.Created($"/api/v1/admin/leads/events/{value.Id}", value))).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(409);
+        events.MapPut("/{id:guid}", async (Guid id, UpdateEventDto request, LeadEventService service, CancellationToken ct) =>
+            (await service.UpdateEventAsync(id, request, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409);
+        events.MapDelete("/{id:guid}", async (Guid id, [FromQuery] string? rowVersion, LeadEventService service, CancellationToken ct) =>
+            (await service.DeleteEventAsync(id, rowVersion, ct)).ToHttp()).RequireAuthorization(AdminAuth.LeadsWrite).ProducesProblem(404).ProducesProblem(409);
 
         var companies = leads.MapGroup("/companies");
         companies.MapGet("/", async ([AsParameters] CompanyQuery query, CompanyService service, CancellationToken ct) => (await service.ListAsync(query, ct)).ToHttp());
@@ -98,6 +125,7 @@ internal static class LeadsEndpoints
         ["industry"] = LeadEnum.Names<Industry>(), ["sizeRange"] = LeadEnum.Names<CompanySizeRange>(), ["icpFit"] = LeadEnum.Names<IcpFit>(),
         ["channel"] = LeadEnum.Names<InteractionChannel>(), ["direction"] = LeadEnum.Names<InteractionDirection>(), ["outcome"] = LeadEnum.Names<InteractionOutcome>(),
         ["opportunityStage"] = LeadEnum.Names<OpportunityStage>(), ["serviceType"] = LeadEnum.Names<ServiceType>(),
+        ["eventStatus"] = LeadEnum.Names<EventStatus>(), ["eventImpact"] = LeadEnum.Names<EventImpact>(),
         ["importProfile"] = LeadEnum.Names<ImportProfile>(), ["importField"] = LeadEnum.Names<ImportField>(),
     };
 }
@@ -117,7 +145,10 @@ public static class LeadsConfiguration
             Seniority = Table(scoring.GetSection("Seniority"), d.Seniority), DecisionRole = Table(scoring.GetSection("DecisionRole"), d.DecisionRole), Department = Table(scoring.GetSection("Department"), d.Department),
             ValidEmail = scoring.GetValue("ValidEmail", d.ValidEmail), Replied = scoring.GetValue("Replied", d.Replied), RepliedPositive = scoring.GetValue("RepliedPositive", d.RepliedPositive), MeetingBooked = scoring.GetValue("MeetingBooked", d.MeetingBooked),
         };
-        return new LeadOptions(cadence, weights, section["DefaultPhoneCountryCode"] is { Length: > 0 } code ? code : "57");
+        var options = new LeadOptions(cadence, weights, section["DefaultPhoneCountryCode"] is { Length: > 0 } code ? code : "57");
+        if (section["DefaultSender"] is { Length: > 0 } sender)
+            options = options with { DefaultSender = Domain.Leads.Normalize.Email(sender) ?? throw new InvalidOperationException("Leads:DefaultSender must be a valid email address.") };
+        return options;
     }
 
     /// <summary>Sección Leads:HunterImport. Cada campo de Columns reemplaza los alias por defecto de ese campo; lo mismo IndustryKeywords.</summary>

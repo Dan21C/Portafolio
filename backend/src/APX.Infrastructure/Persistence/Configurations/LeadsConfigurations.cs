@@ -101,7 +101,13 @@ public sealed class InteractionConfiguration : IEntityTypeConfiguration<Interact
         b.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamptz");
         b.OptText(x => x.ExternalMessageId, "external_message_id", 300);
         b.SnakeEnum(x => x.CreatedByType, "created_by_type", t); b.OptText(x => x.CreatedByAgent, "created_by_agent", 120);
+        b.OptText(x => x.Campaign, "campaign", 200); b.Property(x => x.EventId).HasColumnName("event_id"); b.OptText(x => x.Sender, "sender", 320); b.Property(x => x.InReplyToId).HasColumnName("in_reply_to_id");
         b.Audit(); b.Ignore(x => x.IsReply);
+        b.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
+        b.HasOne(x => x.InReplyTo).WithMany().HasForeignKey(x => x.InReplyToId).OnDelete(DeleteBehavior.SetNull);
+        b.HasIndex(x => new { x.ContactId, x.Campaign, x.OccurredAt }).HasFilter("campaign IS NOT NULL").HasDatabaseName("ix_interactions_contact_campaign_occurred_at");
+        b.HasIndex(x => x.EventId).HasDatabaseName("ix_interactions_event_id");
+        b.HasIndex(x => x.InReplyToId).HasDatabaseName("ix_interactions_in_reply_to_id");
         b.HasOne(x => x.Contact).WithMany(x => x.Interactions).HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne(x => x.Opportunity).WithMany().HasForeignKey(x => x.OpportunityId).OnDelete(DeleteBehavior.SetNull);
         b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
@@ -175,7 +181,7 @@ public sealed class LeadEventConfiguration : IEntityTypeConfiguration<LeadEvent>
         b.Property(x => x.EstimatedAttendees).HasColumnName("estimated_attendees"); b.Property(x => x.EstimatedExhibitors).HasColumnName("estimated_exhibitors"); b.OptText(x => x.AttendanceSource, "attendance_source", 500);
         b.OptText(x => x.ExhibitorListUrl, "exhibitor_list_url", 500); b.Property(x => x.RelevanceScore).HasColumnName("relevance_score"); b.OptText(x => x.RelevanceReason, "relevance_reason", 2000);
         b.Property(x => x.Sources).HasColumnName("sources").HasColumnType("jsonb").HasConversion(JsonList.Converter, JsonList.Comparer).HasDefaultValueSql("'[]'::jsonb");
-        b.SnakeEnum(x => x.Confidence, "confidence", t); b.SnakeEnum(x => x.Status, "status", t); b.Time(x => x.LastVerifiedAt, "last_verified_at");
+        b.SnakeEnum(x => x.Confidence, "confidence", t); b.SnakeEnum(x => x.Status, "status", t); b.SnakeEnum(x => x.Impact, "impact", t); b.OptText(x => x.Notes, "notes", 4000); b.Time(x => x.LastVerifiedAt, "last_verified_at");
         b.SnakeEnum(x => x.CreatedByType, "created_by_type", t); b.OptText(x => x.CreatedByAgent, "created_by_agent", 120);
         b.Audit(); b.SoftDelete(); b.Property(x => x.Version).HasColumnName("xmin").IsRowVersion();
         b.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId).OnDelete(DeleteBehavior.SetNull);
@@ -191,7 +197,8 @@ public sealed class VenueConfiguration : IEntityTypeConfiguration<Venue>
         b.ToTable("venues", x => x.HasCheckConstraint("ck_venues_capacity", "capacity IS NULL OR capacity > 0")); b.HasKey(x => x.Id); b.Property(x => x.Id).HasColumnName("id");
         b.Text(x => x.Name, "name", 250); b.Text(x => x.NormalizedName, "normalized_name", 250); b.OptText(x => x.City, "city", 120); b.OptText(x => x.Country, "country", 80);
         b.Property(x => x.Capacity).HasColumnName("capacity"); b.OptText(x => x.Website, "website", 500);
-        b.Audit();
+        b.OptText(x => x.Address, "address", 300); b.OptText(x => x.Notes, "notes", 4000);
+        b.Audit(); b.Property(x => x.Version).HasColumnName("xmin").IsRowVersion();
         b.HasIndex(x => new { x.NormalizedName, x.City }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_venues_name_city");
     }
 }

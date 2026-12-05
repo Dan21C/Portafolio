@@ -9,6 +9,7 @@ import { AdminApiError } from './api/apiClient';
 import { dashboardDateQuery, dashboardViewState } from './dashboardView';
 import { Layout, apiMessage } from './ui/Layout';
 import { LeadsRoutes } from './leads/LeadsPages';
+import { EventsRoutes } from './leads/EventsPages';
 
 
 function Login() {
@@ -108,4 +109,4 @@ function AdminUserEditor() {
 }
 
 function AdminNotFound() { return <main className="login"><section><b className="brand">APX</b><p className="kicker">ERROR 404</p><h1>Página no<br/>encontrada.</h1></section><div style={{ margin: 'auto' }}><Link className="dark" to="/dashboard">Volver al dashboard</Link></div></main>; }
-export default function App() { return <Routes><Route path="/login" element={<Login/>}/><Route element={<AdminProtectedRoute/>}><Route path="/dashboard" element={<Dashboard/>}/><Route path="/soluciones" element={<Solutions/>}/><Route path="/soluciones/:id" element={<Editor/>}/><Route path="/categorias" element={<Categories/>}/><Route path="/solicitudes" element={<ProjectRequests/>}/><Route path="/solicitudes/:id" element={<ProjectRequestDetail/>}/><Route path="/usuarios" element={<UserManagementGuard><AdminUsers/></UserManagementGuard>}/><Route path="/usuarios/:id" element={<UserManagementGuard><AdminUserEditor/></UserManagementGuard>}/>{LeadsRoutes()}</Route><Route path="/" element={<Navigate to="/dashboard" replace/>}/><Route path="*" element={<AdminNotFound/>}/></Routes>; }
+export default function App() { return <Routes><Route path="/login" element={<Login/>}/><Route element={<AdminProtectedRoute/>}><Route path="/dashboard" element={<Dashboard/>}/><Route path="/soluciones" element={<Solutions/>}/><Route path="/soluciones/:id" element={<Editor/>}/><Route path="/categorias" element={<Categories/>}/><Route path="/solicitudes" element={<ProjectRequests/>}/><Route path="/solicitudes/:id" element={<ProjectRequestDetail/>}/><Route path="/usuarios" element={<UserManagementGuard><AdminUsers/></UserManagementGuard>}/><Route path="/usuarios/:id" element={<UserManagementGuard><AdminUserEditor/></UserManagementGuard>}/>{LeadsRoutes()}{EventsRoutes()}</Route><Route path="/" element={<Navigate to="/dashboard" replace/>}/><Route path="*" element={<AdminNotFound/>}/></Routes>; }

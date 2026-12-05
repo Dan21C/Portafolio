@@ -42,7 +42,9 @@ public enum EventCategory { TradeFair, Congress, Launch, Festival, Corporate, Ot
 public enum EventFormat { InPerson, Hybrid, Virtual }
 public enum AudienceType { B2b, B2c, Mixed }
 public enum Confidence { High, Medium, Low }
-public enum EventStatus { Detected, Verified, Discarded, Past }
+/// <summary>Prospecto: se está evaluando. En campaña: se está contactando a sus leads. Cerrado: terminó la campaña. Descartado: no se trabajará.</summary>
+public enum EventStatus { Prospect, InCampaign, Closed, Discarded }
+public enum EventImpact { Low, Medium, High }
 
 public enum SegmentStatus { Draft, Approved, Running, Paused, Archived }
 

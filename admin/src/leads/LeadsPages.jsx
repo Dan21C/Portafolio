@@ -1,37 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CalendarClock, Download, Edit3, LayoutGrid, List, MessageSquarePlus, Plus, Search, Trash2, Upload, UserRoundCog } from 'lucide-react';
-import { Link, Route, useNavigate, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, CalendarClock, CornerDownLeft, Download, Edit3, LayoutGrid, List, Mail, MessageSquarePlus, Plus, Search, Send, Trash2, Upload, UserRoundCog } from 'lucide-react';
+import { Link, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Layout, apiMessage } from '../ui/Layout';
 import { useAdminAuth } from '../auth/AdminAuthContext';
 import { AdminApiError } from '../api/apiClient';
 import { leadsRepository, toContactInput } from './leadsRepository';
 import {
-  activeStatuses, actorTypeLabels, channelLabels, consentStatusLabels, decisionRoleLabels, departmentLabels, directionLabels, emailStatusLabels, icpFitLabels,
+  activeStatuses, actorTypeLabels, bulkResultLabels, channelLabels, consentStatusLabels, decisionRoleLabels, departmentLabels, directionLabels, emailStatusLabels, icpFitLabels,
   importConsentOptions, importFieldLabels, importProfileLabels, importResultLabels, importStatusLabels, industryLabels, label, legitimateInterestWarning,
-  lifecycleStatusLabels, lifecycleStatusOrder, opportunityStageLabels, outcomeLabels, seniorityLabels, sizeRangeLabels, statusesRequiringReason,
+  lifecycleStatusLabels, lifecycleStatusOrder, opportunityStageLabels, outcomeLabels, replyOutcomes, seniorityLabels, sizeRangeLabels, statusesRequiringReason,
 } from './leadLabels';
-import { fromLocalInput, toLocalInput } from './leadDates';
+import { dateOnly, dateTime, fromLocalInput, toLocalInput } from './leadDates';
+import { useLeadOptions } from './useLeadOptions';
 
 // Utilidades compartidas
 
-const dateTime = (value) => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
-const dateOnly = (value) => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium' }).format(new Date(value)) : '—';
 const conflictMessage = (error) => error instanceof AdminApiError && error.code === 'concurrency_conflict' ? 'Este contacto cambió desde otra sesión. Recarga para ver la versión actual.' : apiMessage(error);
 
-let optionsCache = null;
-function useLeadOptions() {
-  const [options, setOptions] = useState(optionsCache);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (optionsCache) return;
-    let active = true;
-    leadsRepository.getOptions().then((value) => { optionsCache = value; if (active) setOptions(value); }).catch((value) => { if (active) setError(apiMessage(value)); });
-    return () => { active = false; };
-  }, []);
-  return { options, error };
-}
-
-function LeadsGuard({ children, write = false }) {
+export function LeadsGuard({ children, write = false }) {
   const { hasPermission } = useAdminAuth();
   return hasPermission(write ? 'leads.write' : 'leads.read') ? children : <Layout title="Acceso restringido"><div className="content"><p className="error">No tienes permisos para ver el módulo de leads.</p></div></Layout>;
 }
@@ -44,14 +30,14 @@ function ConsentBadge({ contact }) {
   return <span className="badgeGroup"><em className={`leadBadge consent-${contact.consentStatus}`}>{label(consentStatusLabels, contact.consentStatus)}</em>{contact.marketingConsent && <em className="leadBadge consent-opted_in">Acepta información comercial</em>}{contact.isBlocked && <em className="leadBadge lead-do_not_contact">Bloqueado</em>}</span>;
 }
 
-function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children }) {
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape') onClose(); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [onClose]);
   return <div className="leadModalBackdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="leadModal formcard" role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{children}</section></div>;
 }
 
-const Select = ({ value, onChange, labels, values, empty, ...rest }) => <select value={value ?? ''} onChange={(event) => onChange(event.target.value)} {...rest}>{empty !== undefined && <option value="">{empty}</option>}{(values ?? Object.keys(labels)).map((item) => <option key={item} value={item}>{label(labels, item)}</option>)}</select>;
+export const Select = ({ value, onChange, labels, values, empty, ...rest }) => <select value={value ?? ''} onChange={(event) => onChange(event.target.value)} {...rest}>{empty !== undefined && <option value="">{empty}</option>}{(values ?? Object.keys(labels)).map((item) => <option key={item} value={item}>{label(labels, item)}</option>)}</select>;
 
-function Pagination({ page, pages, loading, onChange }) {
+export function Pagination({ page, pages, loading, onChange }) {
   return <div className="pagination"><button disabled={page <= 1 || loading} onClick={() => onChange(page - 1)}>Anterior</button><span>Página {page} de {pages}</span><button disabled={page >= pages || loading} onClick={() => onChange(page + 1)}>Siguiente</button></div>;
 }
 
@@ -100,6 +86,93 @@ function InteractionForm({ contactId, onSaved, onCancel }) {
     {error && <p className="error full">{error}</p>}
     <div className="headerActions full">{onCancel && <button type="button" onClick={onCancel}>Cancelar</button>}<button className="dark" disabled={saving}>{saving ? 'Guardando…' : 'Registrar interacción'}</button></div>
   </form>;
+}
+
+const DEFAULT_SENDER = 'contacto@apxtech.com.co';
+const blankEmail = (eventId) => ({ subject: '', campaign: '', eventId: eventId ?? '', sentAt: '', sender: '', notes: '', nextStepAt: '', nextStepNote: '' });
+const isDuplicateCampaign = (error) => error instanceof AdminApiError && error.code === 'duplicate_campaign_email';
+
+/** Selector de evento que siempre muestra el evento actual, aunque no esté en las opciones (descartado o recién creado). */
+function EventSelect({ value, onChange, events, current, empty = 'Sin evento' }) {
+  const list = events ?? [];
+  const extra = current && !list.some((item) => item.id === current.id) ? [{ id: current.id, name: current.name ?? 'Evento del contacto' }] : [];
+  return <select value={value} onChange={onChange}><option value="">{empty}</option>{[...extra, ...list].map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>;
+}
+
+/** Registrar un correo enviado: canal correo, saliente. Si ya hay uno de la misma campaña en 72 h, avisa y deja confirmar. */
+function EmailForm({ contact, onSaved, onCancel }) {
+  const { options } = useLeadOptions();
+  const [form, setForm] = useState(() => blankEmail(contact.eventId)); const [error, setError] = useState(''); const [duplicate, setDuplicate] = useState(''); const [saving, setSaving] = useState(false);
+  const set = (key) => (event) => { setForm((current) => ({ ...current, [key]: event.target.value })); setDuplicate(''); };
+  const save = async (event, allowDuplicate = false) => {
+    event?.preventDefault(); if (saving) return; setSaving(true); setError('');
+    try {
+      const result = await leadsRepository.addInteraction(contact.id, { channel: 'email', direction: 'outbound', outcome: 'sent', subject: form.subject, content: form.notes || null, occurredAt: fromLocalInput(form.sentAt),
+        campaign: form.campaign || null, eventId: form.eventId || null, sender: form.sender || null, nextStepAt: fromLocalInput(form.nextStepAt), nextStepNote: form.nextStepNote || null, allowDuplicate });
+      setDuplicate(''); onSaved(result);
+    } catch (value) { if (isDuplicateCampaign(value)) setDuplicate(value.detail ?? 'Ya hay un correo de esta campaña en las últimas 72 horas.'); else setError(apiMessage(value)); } finally { setSaving(false); }
+  };
+  return <form className="fields" onSubmit={save}>
+    <label className="full">Asunto<input required value={form.subject} maxLength={300} onChange={set('subject')}/></label>
+    <label>Plantilla o campaña<input value={form.campaign} maxLength={200} placeholder="ANATO 2027 · correo 1" onChange={set('campaign')}/></label>
+    <label>Evento<EventSelect value={form.eventId} onChange={set('eventId')} events={options?.events} current={contact.eventId ? { id: contact.eventId, name: contact.eventName } : null}/></label>
+    <label>Fecha de envío<input type="datetime-local" value={form.sentAt} onChange={set('sentAt')}/><small className="muted">Vacío: ahora.</small></label>
+    <label>Remitente<input type="email" value={form.sender} maxLength={320} placeholder={DEFAULT_SENDER} onChange={set('sender')}/></label>
+    <label className="full">Notas (opcional)<textarea rows={2} value={form.notes} onChange={set('notes')}/></label>
+    <label>Próximo paso<input type="datetime-local" value={form.nextStepAt} onChange={set('nextStepAt')}/></label>
+    <label>Nota del próximo paso<input value={form.nextStepNote} maxLength={500} onChange={set('nextStepNote')}/></label>
+    {contact.lifecycleStatus === 'new' && <small className="muted full">El contacto pasará de Nuevo a Contactado.</small>}
+    {duplicate && <div className="leadWarning full" role="alert"><AlertTriangle/><span>{duplicate} <button type="button" className="linkButton" disabled={saving} onClick={() => save(null, true)}>Registrar de todas formas</button></span></div>}
+    {error && <p className="error full">{error}</p>}
+    <div className="headerActions full">{onCancel && <button type="button" onClick={onCancel}>Cancelar</button>}<button className="dark" disabled={saving || !form.subject.trim()}><Send/>{saving ? 'Guardando…' : 'Registrar correo enviado'}</button></div>
+  </form>;
+}
+
+function ReplyDialog({ contact, email, onClose, onSaved }) {
+  const [form, setForm] = useState({ outcome: 'replied_positive', repliedAt: '', content: '', nextStepAt: '', nextStepNote: '' }); const [error, setError] = useState(''); const [saving, setSaving] = useState(false);
+  const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value?.target ? value.target.value : value }));
+  const save = async (event) => {
+    event.preventDefault(); if (saving) return; setSaving(true); setError('');
+    try { onSaved(await leadsRepository.markReply(contact.id, email.id, { outcome: form.outcome, repliedAt: fromLocalInput(form.repliedAt), content: form.content || null, nextStepAt: fromLocalInput(form.nextStepAt), nextStepNote: form.nextStepNote || null })); }
+    catch (value) { setError(apiMessage(value)); } finally { setSaving(false); }
+  };
+  return <Modal title={`Marcar respuesta · ${email.subject ?? 'correo'}`} onClose={onClose}><form className="fields" onSubmit={save}>
+    <label>Respuesta<Select value={form.outcome} onChange={set('outcome')} labels={outcomeLabels} values={replyOutcomes}/></label>
+    <label>Fecha de la respuesta<input type="datetime-local" value={form.repliedAt} onChange={set('repliedAt')}/><small className="muted">Vacío: ahora.</small></label>
+    <label className="full">Qué respondió<textarea rows={3} value={form.content} onChange={set('content')}/></label>
+    {form.outcome !== 'unsubscribe_request' && <><label>Próximo paso<input type="datetime-local" value={form.nextStepAt} onChange={set('nextStepAt')}/></label><label>Nota del próximo paso<input value={form.nextStepNote} maxLength={500} onChange={set('nextStepNote')}/></label></>}
+    {form.outcome === 'unsubscribe_request' ? <p className="leadWarning full"><AlertTriangle/>El contacto quedará bloqueado de forma permanente.</p> : <small className="muted full">El contacto pasará a Respondió (si no está en un estado más avanzado).</small>}
+    {error && <p className="error full">{error}</p>}
+    <div className="headerActions full"><button type="button" onClick={onClose}>Cancelar</button><button className="dark" disabled={saving}>{saving ? 'Guardando…' : 'Marcar respuesta'}</button></div>
+  </form></Modal>;
+}
+
+/** Marcar como contactados: registra el mismo correo enviado para los contactos elegidos. */
+function BulkEmailDialog({ contacts, onClose, onDone }) {
+  const { options } = useLeadOptions();
+  const [form, setForm] = useState(() => blankEmail('')); const [result, setResult] = useState(null); const [error, setError] = useState(''); const [saving, setSaving] = useState(false);
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const names = useMemo(() => Object.fromEntries(contacts.map((item) => [item.id, item.displayName])), [contacts]);
+  const save = async (event) => {
+    event.preventDefault(); if (saving) return; setSaving(true); setError('');
+    try { setResult(await leadsRepository.bulkEmails(contacts.map((item) => item.id), { subject: form.subject, campaign: form.campaign || null, eventId: form.eventId || null, sentAt: fromLocalInput(form.sentAt), sender: form.sender || null, notes: form.notes || null })); }
+    catch (value) { setError(value instanceof AdminApiError && value.fieldErrors ? Object.values(value.fieldErrors).flat().join(' ') : apiMessage(value)); } finally { setSaving(false); }
+  };
+  const close = () => { if (result?.created) onDone(); else onClose(); };
+  return <Modal title={`Marcar como contactados (${contacts.length})`} onClose={close}>{result ? <div className="stack">
+    <div className="stats importStats">{[['Registrados', result.created], ['Omitidos', result.skipped], ['Errores', result.errors]].map(([name, value]) => <article key={name}><small>{name}</small><b>{value}</b></article>)}</div>
+    {result.items.some((item) => item.result !== 'created') && <div className="table bulkResultTable"><div className="tr th"><span>Contacto</span><span>Resultado</span><span>Motivo</span></div>{result.items.filter((item) => item.result !== 'created').map((item) => <div className="tr" key={item.contactId}><span>{names[item.contactId] ?? item.contactId}</span><span><em className={`leadBadge issue-${item.result === 'skipped' ? 'skipped' : 'error'}`}>{label(bulkResultLabels, item.result)}</em></span><span>{item.reason}</span></div>)}</div>}
+    <div className="headerActions"><button className="dark" onClick={close}>Listo</button></div>
+  </div> : <form className="fields" onSubmit={save}>
+    <p className="muted full">Se registra un correo enviado en cada contacto. Los que estén en Nuevo pasan a Contactado; los demás conservan su estado. Se omiten los que pidieron no ser contactados, los que no tienen correo válido y los que ya recibieron esta campaña en las últimas 72 horas.</p>
+    <label className="full">Asunto<input required value={form.subject} maxLength={300} onChange={set('subject')}/></label>
+    <label>Plantilla o campaña<input value={form.campaign} maxLength={200} placeholder="ANATO 2027 · correo 1" onChange={set('campaign')}/></label>
+    <label>Evento<select value={form.eventId} onChange={set('eventId')}><option value="">El de cada contacto</option>{options?.events.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    <label>Fecha de envío<input type="datetime-local" value={form.sentAt} onChange={set('sentAt')}/><small className="muted">Vacío: ahora.</small></label>
+    <label>Remitente<input type="email" value={form.sender} maxLength={320} placeholder={DEFAULT_SENDER} onChange={set('sender')}/></label>
+    {error && <p className="error full">{error}</p>}
+    <div className="headerActions full"><button type="button" onClick={onClose}>Cancelar</button><button className="dark" disabled={saving || !form.subject.trim()}><Send/>{saving ? 'Registrando…' : `Registrar ${contacts.length} correos`}</button></div>
+  </form>}</Modal>;
 }
 
 function ReassignDialog({ contact, owners, onClose, onSaved }) {
@@ -164,9 +237,15 @@ function NextStepCell({ item }) {
 }
 
 function LeadsList() {
-  const navigate = useNavigate(); const { options } = useLeadOptions();
-  const [filters, setFiltersState] = useState(defaultFilters); const [page, setPage] = useState(1); const [result, setResult] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [refresh, setRefresh] = useState(0);
+  const navigate = useNavigate(); const location = useLocation(); const { options } = useLeadOptions(); const { hasPermission } = useAdminAuth(); const canWrite = hasPermission('leads.write');
+  // /leads?eventId=… llega desde el detalle de un evento.
+  const [filters, setFiltersState] = useState(() => ({ ...defaultFilters, eventId: new URLSearchParams(location.search).get('eventId') ?? '' })); const [page, setPage] = useState(1); const [result, setResult] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [refresh, setRefresh] = useState(0);
+  const [selected, setSelected] = useState({}); const [bulkOpen, setBulkOpen] = useState(false); const [notice, setNotice] = useState('');
   const quick = useQuickActions(() => setRefresh((value) => value + 1));
+  const chosen = Object.values(selected);
+  const toggle = (item) => setSelected((current) => { const next = { ...current }; if (next[item.id]) delete next[item.id]; else next[item.id] = item; return next; });
+  const pageItems = result?.items ?? []; const allOnPage = pageItems.length > 0 && pageItems.every((item) => selected[item.id]);
+  const togglePage = () => setSelected((current) => { const next = { ...current }; for (const item of pageItems) { if (allOnPage) delete next[item.id]; else next[item.id] = item; } return next; });
   const setFilters = (update) => { setFiltersState(update); setPage(1); };
   useEffect(() => {
     let active = true;
@@ -174,10 +253,12 @@ function LeadsList() {
     return () => { active = false; clearTimeout(timer); };
   }, [filters, page, refresh]);
   return <Layout title="Leads" action={<LeadsHeaderActions view="list"/>}><div className="content">
-    {error && <p className="error">{error}</p>}
+    {error && <p className="error">{error}</p>}{notice && <p className="notice">{notice}</p>}
     <LeadFilters filters={filters} setFilters={setFilters} options={options}/>
-    <div className="table leadsTable"><div className="tr th"><span>Contacto</span><span>Empresa</span><span>Estado</span><span>Correo</span><span>Puntaje</span><span>Responsable</span><span>Próximo paso</span><span>Acciones</span></div>
-      {loading && !result ? <p className="tableState">Cargando leads…</p> : !result?.items.length ? <p className="tableState">No hay contactos para estos filtros.</p> : result.items.map((item) => <div className="tr requestRow" role="link" tabIndex={0} key={item.id} onClick={() => navigate(`/leads/${item.id}`)} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/leads/${item.id}`); }}>
+    {canWrite && chosen.length > 0 && <div className="bulkBar" role="region" aria-label="Acciones sobre la selección"><b>{chosen.length} seleccionado{chosen.length === 1 ? '' : 's'}</b><button className="dark" onClick={() => setBulkOpen(true)}><Mail/>Marcar como contactados</button><button onClick={() => setSelected({})}>Quitar selección</button></div>}
+    <div className={canWrite ? 'table leadsTable selectable' : 'table leadsTable'}><div className="tr th">{canWrite && <span><input type="checkbox" aria-label="Seleccionar la página" checked={allOnPage} onChange={togglePage}/></span>}<span>Contacto</span><span>Empresa</span><span>Estado</span><span>Correo</span><span>Puntaje</span><span>Responsable</span><span>Próximo paso</span><span>Acciones</span></div>
+      {loading && !result ? <p className="tableState">Cargando leads…</p> : !result?.items.length ? <p className="tableState">No hay contactos para estos filtros.</p> : result.items.map((item) => <div className={selected[item.id] ? 'tr requestRow selected' : 'tr requestRow'} role="link" tabIndex={0} key={item.id} onClick={() => navigate(`/leads/${item.id}`)} onKeyDown={(event) => { if (event.key === 'Enter') navigate(`/leads/${item.id}`); }}>
+        {canWrite && <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}><input type="checkbox" aria-label={`Seleccionar a ${item.displayName}`} checked={!!selected[item.id]} onChange={() => toggle(item)}/></span>}
         <span><b>{item.displayName}</b><small className="muted">{item.jobTitle || item.email || item.phone}</small></span>
         <span>{item.companyName || '—'}</span>
         <span><StatusBadge status={item.lifecycleStatus}/></span>
@@ -189,7 +270,8 @@ function LeadsList() {
       </div>)}
     </div>
     {result && <Pagination page={page} pages={Math.max(result.totalPages, 1)} loading={loading} onChange={setPage}/>}
-    {result && <p className="muted">{result.totalItems} contactos</p>}
+    {result && <p className="muted">{result.totalItems} contactos{chosen.length ? ` · la selección se mantiene al cambiar de página` : ''}</p>}
+    {bulkOpen && <BulkEmailDialog contacts={chosen} onClose={() => setBulkOpen(false)} onDone={() => { setBulkOpen(false); setSelected({}); setNotice('Correos registrados.'); setRefresh((value) => value + 1); }}/>}
     {quick.dialog}
   </div></Layout>;
 }
@@ -255,7 +337,7 @@ function LeadsBoard() {
 
 // Detalle del contacto
 
-function Field({ title, children }) { return <><dt>{title}</dt><dd>{children ?? '—'}</dd></>; }
+export function Field({ title, children }) { return <><dt>{title}</dt><dd>{children ?? '—'}</dd></>; }
 
 function NextStepEditor({ contact, onSaved }) {
   const [at, setAt] = useState(toLocalInput(contact.nextStepAt)); const [note, setNote] = useState(contact.nextStepNote ?? ''); const [error, setError] = useState(''); const [saving, setSaving] = useState(false);
@@ -273,11 +355,30 @@ function NextStepEditor({ contact, onSaved }) {
   </form>;
 }
 
+/** Interacciones de la más reciente a la más antigua. Los correos enviados sin respuesta se pueden marcar como respondidos. */
+function InteractionTimeline({ contact, canWrite, onReply }) {
+  const replied = useMemo(() => new Set(contact.interactions.map((item) => item.inReplyToId).filter(Boolean)), [contact.interactions]);
+  const byId = useMemo(() => Object.fromEntries(contact.interactions.map((item) => [item.id, item])), [contact.interactions]);
+  if (!contact.interactions.length) return <p className="muted">Aún no hay interacciones.</p>;
+  return <ol className="timeline">{contact.interactions.map((item) => {
+    const isSentEmail = item.channel === 'email' && item.direction === 'outbound';
+    return <li key={item.id} className={`timeline-${item.direction}`}>
+      <b>{item.channel === 'email' ? <Mail/> : null}{label(channelLabels, item.channel)} · {label(directionLabels, item.direction)} · {label(outcomeLabels, item.outcome)}</b>
+      <small>{dateTime(item.occurredAt)} · {item.userName ?? item.createdByAgent ?? label(actorTypeLabels, item.createdByType)}{item.sender ? ` · desde ${item.sender}` : ''}</small>
+      {item.subject && <span>{item.subject}</span>}
+      {(item.campaign || item.eventName) && <small className="muted">{[item.campaign && `Campaña: ${item.campaign}`, item.eventName && `Evento: ${item.eventName}`].filter(Boolean).join(' · ')}</small>}
+      {item.inReplyToId && <small className="muted"><CornerDownLeft/> Respuesta a «{byId[item.inReplyToId]?.subject ?? 'correo'}»</small>}
+      {item.content && <p>{item.content}</p>}
+      {isSentEmail && (replied.has(item.id) ? <small className="repliedTag">Respondido</small> : canWrite && !contact.isBlocked && <button className="linkButton" onClick={() => onReply(item)}><CornerDownLeft/>Marcar respuesta</button>)}
+    </li>;
+  })}</ol>;
+}
+
 function ContactDetailPage() {
   const { id } = useParams(); const navigate = useNavigate(); const { hasPermission } = useAdminAuth(); const canWrite = hasPermission('leads.write'); const { options } = useLeadOptions();
-  const [contact, setContact] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [dialog, setDialog] = useState('');
+  const [contact, setContact] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [dialog, setDialog] = useState(''); const [replyTo, setReplyTo] = useState(null);
   useEffect(() => { let active = true; leadsRepository.getContact(id).then((value) => { if (active) { setContact(value); setError(''); } }).catch((value) => { if (active) setError(apiMessage(value)); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [id]);
-  const updated = (value, message) => { setContact(value.contact ?? value); setDialog(''); setNotice(message); };
+  const updated = (value, message) => { setContact(value.contact ?? value); setDialog(''); setReplyTo(null); setNotice(message); };
   const remove = async () => {
     if (!confirm('¿Eliminar este contacto? Dejará de aparecer en las listas.')) return;
     try { await leadsRepository.deleteContact(contact.id, contact.rowVersion); navigate('/leads'); } catch (value) { setError(conflictMessage(value)); }
@@ -285,8 +386,8 @@ function ContactDetailPage() {
   if (loading) return <Layout title="Contacto"><div className="content">Cargando contacto…</div></Layout>;
   if (!contact) return <Layout title="Contacto"><div className="content"><p className="error">{error || 'Contacto no encontrado.'}</p><Link to="/leads">Volver a leads</Link></div></Layout>;
   const source = options?.sources.find((item) => item.id === contact.sourceId)?.name ?? contact.sourceName;
-  const segment = options?.segments.find((item) => item.id === contact.segmentId)?.name; const leadEvent = options?.events.find((item) => item.id === contact.eventId)?.name;
-  return <Layout title={contact.displayName} action={<div className="headerActions"><Link className="viewToggle" to="/leads"><ArrowLeft/>Leads</Link>{canWrite && <><button onClick={() => setDialog('reassign')}>Reasignar</button><button disabled={!contact.allowedTransitions.length} onClick={() => setDialog('status')}>Cambiar estado</button><Link className="dark" to={`/leads/${contact.id}/editar`}><Edit3/>Editar</Link></>}</div>}><div className="content leadDetail">
+  const segment = options?.segments.find((item) => item.id === contact.segmentId)?.name;
+  return <Layout title={contact.displayName} action={<div className="headerActions"><Link className="viewToggle" to="/leads"><ArrowLeft/>Leads</Link>{canWrite && <>{!contact.isBlocked && <button onClick={() => setDialog('email')}><Mail/>Registrar correo enviado</button>}<button onClick={() => setDialog('reassign')}>Reasignar</button><button disabled={!contact.allowedTransitions.length} onClick={() => setDialog('status')}>Cambiar estado</button><Link className="dark" to={`/leads/${contact.id}/editar`}><Edit3/>Editar</Link></>}</div>}><div className="content leadDetail">
     {error && <p className="error">{error}</p>}{notice && <p className="notice">{notice}</p>}
     <section className="formcard leadSummary"><div className="badgeGroup"><StatusBadge status={contact.lifecycleStatus}/><EmailBadge status={contact.emailStatus} needsReview={contact.needsReview}/><ConsentBadge contact={contact}/></div><div className="leadNumbers"><span><b>{contact.leadScore}</b><small>puntaje</small></span><span><b>{contact.attemptsCount}</b><small>intentos</small></span><span><b>{dateOnly(contact.lastContactAt)}</b><small>último contacto</small></span><span><b>{dateOnly(contact.lastReplyAt)}</b><small>última respuesta</small></span></div>{contact.discardReason && <p className="muted">Motivo del descarte: {contact.discardReason}</p>}</section>
     <div className="requestColumns">
@@ -302,7 +403,7 @@ function ContactDetailPage() {
         <Field title="Responsable">{contact.ownerName ?? 'Sin asignar'}</Field>
         <Field title="Fuente">{source}</Field>
         <Field title="Segmento">{segment}</Field>
-        <Field title="Evento">{leadEvent}</Field>
+        <Field title="Evento">{contact.eventId && <Link to={`/eventos/${contact.eventId}`}>{contact.eventName ?? 'Ver evento'}</Link>}</Field>
         <Field title="Consentimiento">{label(consentStatusLabels, contact.consentStatus)}{contact.consentSource && <small className="muted"> · {contact.consentSource}</small>}</Field>
         <Field title="Info comercial">{contact.marketingConsent ? `Aceptó (${dateOnly(contact.marketingConsentAt)})` : 'No ha aceptado'}</Field>
         {!!contact.tags.length && <Field title="Etiquetas">{contact.tags.join(', ')}</Field>}
@@ -321,13 +422,15 @@ function ContactDetailPage() {
     </div>
     {canWrite && !contact.isBlocked && <section className="formcard"><h2>Registrar interacción</h2><InteractionForm contactId={contact.id} onSaved={(result) => updated(result, result.created ? (result.opportunityId ? 'Interacción registrada y oportunidad creada.' : 'Interacción registrada.') : 'Esa interacción ya estaba registrada.')}/></section>}
     <div className="requestColumns">
-      <section className="formcard"><h2>Interacciones</h2>{!contact.interactions.length ? <p className="muted">Aún no hay interacciones.</p> : <ol className="timeline">{contact.interactions.map((item) => <li key={item.id}><b>{label(channelLabels, item.channel)} · {label(directionLabels, item.direction)} · {label(outcomeLabels, item.outcome)}</b><small>{dateTime(item.occurredAt)} · {item.userName ?? item.createdByAgent ?? label(actorTypeLabels, item.createdByType)}</small>{item.subject && <span>{item.subject}</span>}{item.content && <p>{item.content}</p>}</li>)}</ol>}</section>
+      <section className="formcard"><h2>Línea de tiempo</h2><InteractionTimeline contact={contact} canWrite={canWrite} onReply={setReplyTo}/></section>
       <div className="stack">
         <section className="formcard"><h2>Oportunidades</h2>{!contact.opportunities.length ? <p className="muted">Sin oportunidades. Se crea una al registrar una reunión agendada.</p> : contact.opportunities.map((item) => <div className="historyRow" key={item.id}><b>{item.title}</b><span>{label(opportunityStageLabels, item.stage)}</span><small>{item.estimatedValue != null ? new Intl.NumberFormat('es-CO', { style: 'currency', currency: item.currency, maximumFractionDigits: 0 }).format(item.estimatedValue) : 'Sin valor estimado'} · {dateOnly(item.createdAt)}</small></div>)}</section>
         <section className="formcard"><h2>Historial de estados</h2>{contact.statusHistory.map((item) => <div className="historyRow" key={item.id}><b>{item.fromStatus ? `${label(lifecycleStatusLabels, item.fromStatus)} → ` : ''}{label(lifecycleStatusLabels, item.toStatus)}</b><span>{dateTime(item.changedAt)}</span><small>{item.changedByUserName ?? item.changedByAgent ?? label(actorTypeLabels, item.changedByType)}{item.reason ? ` · ${item.reason}` : ''}</small></div>)}</section>
       </div>
     </div>
     {canWrite && <p><button className="dangerLink" onClick={remove}><Trash2/>Eliminar contacto</button></p>}
+    {dialog === 'email' && <Modal title={`Registrar correo enviado · ${contact.displayName}`} onClose={() => setDialog('')}><EmailForm contact={contact} onCancel={() => setDialog('')} onSaved={(result) => updated(result, result.contact.lifecycleStatus !== contact.lifecycleStatus ? `Correo registrado. El contacto pasó a ${label(lifecycleStatusLabels, result.contact.lifecycleStatus)}.` : 'Correo registrado.')}/></Modal>}
+    {replyTo && <ReplyDialog contact={contact} email={replyTo} onClose={() => setReplyTo(null)} onSaved={(result) => updated(result, 'Respuesta registrada.')}/>}
     {dialog === 'status' && <StatusDialog contact={contact} onClose={() => setDialog('')} onSaved={(value) => updated(value, 'Estado actualizado.')}/>}
     {dialog === 'reassign' && <ReassignDialog contact={contact} owners={options?.owners ?? []} onClose={() => setDialog('')} onSaved={(value) => updated(value, 'Responsable actualizado.')}/>}
   </div></Layout>;
@@ -485,7 +588,7 @@ function ImportPage() {
       <label>Formato del archivo<select value={settings.profile} onChange={(event) => set('profile')(event.target.value)}><option value="">Detectar automáticamente</option>{Object.entries(importProfileLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
       <label>Fuente<select value={sourceId} onChange={(event) => set('sourceId')(event.target.value)}>{options?.sources.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Segmento (opcional)<select value={settings.segmentId} onChange={(event) => set('segmentId')(event.target.value)}><option value="">Sin segmento</option>{options?.segments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Evento (opcional)<select value={settings.eventId} onChange={(event) => set('eventId')(event.target.value)}><option value="">Sin evento</option>{options?.events.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small className="muted">En la Hoja APX, la columna "Evento relacionado" tiene prioridad.</small></label>
+      <label>Evento (opcional)<select value={settings.eventId} onChange={(event) => set('eventId')(event.target.value)}><option value="">Sin evento</option>{options?.events.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small className="muted">Se aplica a todas las filas. En la Hoja APX, si la fila trae "Evento relacionado" y existe, se usa ese. <Link to="/eventos">Crear evento</Link></small></label>
       <label className="full">Consentimiento de los contactos nuevos<Select value={settings.consentStatus} onChange={set('consentStatus')} labels={consentStatusLabels} values={importConsentOptions}/>
         {settings.consentStatus === 'legitimate_interest' ? <small className="leadWarning" role="alert"><AlertTriangle/>{legitimateInterestWarning}</small> : <small className="muted">Con "Desconocido", los contactos no entran a secuencias de correo hasta definir la base legal.</small>}</label>
     </div><div className="headerActions"><button className="dark" disabled={busy || !file} onClick={() => runPreview()}>{busy ? 'Leyendo…' : 'Previsualizar'}</button></div></section>}

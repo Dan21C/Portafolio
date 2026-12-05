@@ -56,10 +56,11 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
 
     public async Task<ContactDetailDto?> GetContactDetailAsync(Guid id, DateTimeOffset now, CancellationToken ct)
     {
-        var c = await db.Contacts.AsNoTracking().Include(x => x.Company).Include(x => x.Owner).Include(x => x.Source).SingleOrDefaultAsync(x => x.Id == id, ct);
+        var c = await db.Contacts.AsNoTracking().Include(x => x.Company).Include(x => x.Owner).Include(x => x.Source).Include(x => x.Event).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return null;
         var interactions = await db.Interactions.AsNoTracking().Where(x => x.ContactId == id).OrderByDescending(x => x.OccurredAt).ThenByDescending(x => x.CreatedAt)
-            .Select(x => new { x.Id, x.Channel, x.Direction, x.Outcome, x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, UserName = x.User != null ? x.User.DisplayName : null, x.CreatedByType, x.CreatedByAgent, x.CreatedAt }).ToListAsync(ct);
+            .Select(x => new { x.Id, x.Channel, x.Direction, x.Outcome, x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, UserName = x.User != null ? x.User.DisplayName : null, x.CreatedByType, x.CreatedByAgent, x.CreatedAt,
+                x.Campaign, x.EventId, EventName = x.Event != null ? x.Event.Name : null, EventEdition = x.Event != null ? x.Event.Edition : null, x.Sender, x.InReplyToId }).ToListAsync(ct);
         var history = await db.ContactStatusHistory.AsNoTracking().Where(x => x.ContactId == id).OrderByDescending(x => x.ChangedAt)
             .Select(x => new { x.Id, x.FromStatus, x.ToStatus, x.Reason, x.ChangedByType, x.ChangedByUserId, UserName = x.ChangedByUser != null ? x.ChangedByUser.DisplayName : null, x.ChangedByAgent, x.ChangedAt }).ToListAsync(ct);
         var opportunities = await db.Opportunities.AsNoTracking().Where(x => x.ContactId == id).OrderByDescending(x => x.CreatedAt).ToListAsync(ct);
@@ -73,10 +74,11 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
             c.LeadScore, c.NeedsReview, ContactRules.IsBlocked(c), c.AttemptsCount, c.FirstContactAt, c.LastContactAt, c.LastReplyAt,
             c.NextStepAt, c.NextStepNote, ContactRules.IsOverdue(c, now), c.SequenceId, c.SequenceStep, c.Tags, c.Notes,
             ContactLifecycle.AllowedFrom(c.LifecycleStatus).Select(LeadEnum.Text).ToList(), c.CreatedAt, c.UpdatedAt,
-            interactions.Select(x => new InteractionDto(x.Id, LeadEnum.Text(x.Channel), LeadEnum.Text(x.Direction), LeadEnum.Text(x.Outcome), x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, x.UserName, LeadEnum.Text(x.CreatedByType), x.CreatedByAgent, x.CreatedAt)).ToList(),
+            interactions.Select(x => new InteractionDto(x.Id, LeadEnum.Text(x.Channel), LeadEnum.Text(x.Direction), LeadEnum.Text(x.Outcome), x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, x.UserName, LeadEnum.Text(x.CreatedByType), x.CreatedByAgent, x.CreatedAt,
+                x.Campaign, x.EventId, x.EventName is null ? null : EventRules.DisplayName(x.EventName, x.EventEdition), x.Sender, x.InReplyToId)).ToList(),
             history.Select(x => new StatusHistoryDto(x.Id, LeadEnum.Text(x.FromStatus), LeadEnum.Text(x.ToStatus), x.Reason, LeadEnum.Text(x.ChangedByType), x.ChangedByUserId, x.UserName, x.ChangedByAgent, x.ChangedAt)).ToList(),
             opportunities.Select(x => new OpportunitySummaryDto(x.Id, x.Title, LeadEnum.Text(x.Stage), LeadEnum.Text(x.ServiceType), x.EstimatedValue, x.Currency, x.ExpectedCloseDate, x.CreatedAt)).ToList(),
-            c.Version.ToString());
+            c.Version.ToString()) { EventName = c.Event is null ? null : EventRules.DisplayName(c.Event.Name, c.Event.Edition) };
     }
 
     public async Task<PagedResult<CompanyListItemDto>> GetCompaniesAsync(CompanyQuery q, CancellationToken ct)
@@ -118,20 +120,40 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
         await db.Segments.AsNoTracking().Where(x => x.Status != SegmentStatus.Archived).OrderBy(x => x.Name).Select(x => new LeadReferenceDto(x.Id, x.Name)).ToListAsync(ct);
 
     public async Task<IReadOnlyList<LeadReferenceDto>> GetEventOptionsAsync(CancellationToken ct) =>
-        await db.LeadEvents.AsNoTracking().Where(x => x.Status != EventStatus.Discarded).OrderByDescending(x => x.StartDate).ThenBy(x => x.Name).Take(200)
-            .Select(x => new LeadReferenceDto(x.Id, x.Edition != null ? x.Name + " " + x.Edition : x.Name)).ToListAsync(ct);
+        (await db.LeadEvents.AsNoTracking().Where(x => x.Status != EventStatus.Discarded).OrderByDescending(x => x.StartDate).ThenBy(x => x.Name).Take(200)
+            .Select(x => new { x.Id, x.Name, x.Edition }).ToListAsync(ct)).Select(x => new LeadReferenceDto(x.Id, EventRules.DisplayName(x.Name, x.Edition))).ToList();
 
     public async Task<IReadOnlyList<LeadSourceDto>> GetSourcesAsync(CancellationToken ct) =>
         (await db.LeadSources.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct)).Select(x => new LeadSourceDto(x.Id, LeadEnum.Text(x.Type), x.Name, x.Detail, x.Campaign)).ToList();
 
     public async Task<InteractionDto?> GetInteractionAsync(Guid id, CancellationToken ct)
     {
-        var x = await db.Interactions.AsNoTracking().Include(i => i.User).SingleOrDefaultAsync(i => i.Id == id, ct);
-        return x is null ? null : new InteractionDto(x.Id, LeadEnum.Text(x.Channel), LeadEnum.Text(x.Direction), LeadEnum.Text(x.Outcome), x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, x.User?.DisplayName, LeadEnum.Text(x.CreatedByType), x.CreatedByAgent, x.CreatedAt);
+        var x = await db.Interactions.AsNoTracking().Include(i => i.User).Include(i => i.Event).SingleOrDefaultAsync(i => i.Id == id, ct);
+        return x is null ? null : new InteractionDto(x.Id, LeadEnum.Text(x.Channel), LeadEnum.Text(x.Direction), LeadEnum.Text(x.Outcome), x.Subject, x.Content, x.OccurredAt, x.ExternalMessageId, x.OpportunityId, x.UserId, x.User?.DisplayName, LeadEnum.Text(x.CreatedByType), x.CreatedByAgent, x.CreatedAt,
+            x.Campaign, x.EventId, x.Event is null ? null : EventRules.DisplayName(x.Event.Name, x.Event.Edition), x.Sender, x.InReplyToId);
     }
 
     private IQueryable<Contact> ContactsForUpdate => db.Contacts.Include(x => x.Company).Include(x => x.Interactions).Include(x => x.Sequence!).ThenInclude(s => s.Steps).AsSplitQuery();
     public Task<Contact?> GetContactForUpdateAsync(Guid id, CancellationToken ct) => ContactsForUpdate.SingleOrDefaultAsync(x => x.Id == id, ct);
+    public async Task<IReadOnlyList<Contact>> GetContactsForUpdateAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => await ContactsForUpdate.Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> LastCampaignEmailsAsync(IReadOnlyCollection<Guid> contactIds, string campaign, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        var (start, end) = (from.ToUniversalTime(), to.ToUniversalTime());
+        var rows = await db.Interactions.AsNoTracking()
+            .Where(x => contactIds.Contains(x.ContactId) && x.Channel == InteractionChannel.Email && x.Direction == InteractionDirection.Outbound && x.Campaign != null
+                && x.Campaign.ToLower() == campaign.ToLower() && x.OccurredAt > start && x.OccurredAt < end)
+            .GroupBy(x => x.ContactId).Select(g => new { ContactId = g.Key, Last = g.Max(x => x.OccurredAt) }).ToListAsync(ct);
+        return rows.ToDictionary(x => x.ContactId, x => x.Last);
+    }
+
+    public async Task<(Interaction Interaction, Guid? ReplyId)?> GetInteractionWithReplyAsync(Guid id, CancellationToken ct)
+    {
+        var interaction = await db.Interactions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+        if (interaction is null) return null;
+        var reply = await db.Interactions.AsNoTracking().Where(x => x.InReplyToId == id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+        return (interaction, reply);
+    }
     public Task<Contact?> FindContactByEmailAsync(string email, CancellationToken ct) => ContactsForUpdate.SingleOrDefaultAsync(x => x.Email == email, ct);
     public Task<Company?> GetCompanyForUpdateAsync(Guid id, CancellationToken ct) => db.Companies.SingleOrDefaultAsync(x => x.Id == id, ct);
     public Task<Company?> FindCompanyByDomainAsync(string domain, CancellationToken ct) => db.Companies.SingleOrDefaultAsync(x => x.Domain == domain, ct);
@@ -202,6 +224,8 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_contacts_email" } => SaveStatus.DuplicateEmail,
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_companies_domain" } => SaveStatus.DuplicateDomain,
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_interactions_channel_external_message_id" } => SaveStatus.DuplicateExternalMessage,
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_venues_name_city" } => SaveStatus.DuplicateVenue,
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_events_name_edition_city" } => SaveStatus.DuplicateEvent,
                 { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation } => SaveStatus.ConstraintViolation,
                 _ => throw ex,
             };
@@ -227,8 +251,18 @@ public sealed class EfLeadsRepository(ApxDbContext db) : ILeadsRepository
 
     public void Reset() => db.ChangeTracker.Clear();
 
-    public Task<Guid?> FindEventIdByNameAsync(string normalizedName, CancellationToken ct) =>
-        db.LeadEvents.AsNoTracking().Where(x => x.NormalizedName == normalizedName).OrderByDescending(x => x.StartDate).ThenByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+    /// <summary>Acepta el nombre solo ("ANATO") o con la edición al final ("ANATO 2027"), que es como lo escriben en las hojas.</summary>
+    public async Task<Guid?> FindEventIdByNameAsync(string normalizedName, CancellationToken ct)
+    {
+        var query = db.LeadEvents.AsNoTracking().Where(x => x.NormalizedName == normalizedName);
+        var parts = normalizedName.Split(' ');
+        if (parts.Length > 1 && int.TryParse(parts[^1], out var edition))
+        {
+            var name = string.Join(' ', parts[..^1]);
+            query = db.LeadEvents.AsNoTracking().Where(x => x.NormalizedName == normalizedName || (x.NormalizedName == name && x.Edition == edition));
+        }
+        return await query.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+    }
 
     public async Task AddImportBatchAsync(ImportBatch batch, CancellationToken ct)
     {

@@ -31,7 +31,7 @@ public static class LeadsDevelopmentSeed
                 Category = EventCategory.TradeFair, Country = "CO", City = "Bogotá", VenueId = VenueId, Format = EventFormat.InPerson,
                 StartDate = new DateOnly(2027, 2, 24), AudienceType = AudienceType.B2b, Sectors = ["tourism"], RelevanceScore = 5,
                 RelevanceReason = "Expositores de turismo con presupuesto de stand: encaja con experiencias interactivas.",
-                Sources = ["https://vitrinaturistica.anato.org"], Confidence = Confidence.Medium, Status = EventStatus.Verified, LastVerifiedAt = now,
+                Sources = ["https://vitrinaturistica.anato.org"], Confidence = Confidence.Medium, Status = EventStatus.Prospect, Impact = EventImpact.High, LastVerifiedAt = now,
                 CreatedAt = now, UpdatedAt = now,
             });
         if (!await db.Segments.IgnoreQueryFilters().AnyAsync(x => x.Id == SegmentId, cancellationToken))

@@ -25,6 +25,11 @@ export const outcomeLabels: Record<string, string> = {
   replied_negative: 'Respondió (negativo)', unsubscribe_request: 'Pidió no ser contactado', meeting_booked: 'Reunión agendada', other: 'Otro',
 };
 export const opportunityStageLabels: Record<string, string> = { meeting: 'Reunión', proposal_sent: 'Propuesta enviada', negotiation: 'Negociación', won: 'Ganada', lost: 'Perdida' };
+export const eventStatusLabels: Record<string, string> = { prospect: 'Prospecto', in_campaign: 'En campaña', closed: 'Cerrado', discarded: 'Descartado' };
+export const eventImpactLabels: Record<string, string> = { low: 'Bajo', medium: 'Medio', high: 'Alto' };
+/** Resultados que se pueden marcar como respuesta a un correo. */
+export const replyOutcomes = ['replied_positive', 'replied_neutral', 'replied_negative', 'meeting_booked', 'unsubscribe_request'];
+export const bulkResultLabels: Record<string, string> = { created: 'Registrado', skipped: 'Omitido', error: 'Error' };
 export const actorTypeLabels: Record<string, string> = { user: 'Usuario', agent: 'Agente', system: 'Sistema' };
 export const importProfileLabels: Record<string, string> = { hunter: 'Hunter (export CSV)', apx_sheet: 'Hoja APX' };
 export const importStatusLabels: Record<string, string> = { pending: 'Pendiente', processing: 'Procesando', completed: 'Completada', failed: 'Falló' };

@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminInvitationSender, AdminInvitationSender>();
         services.AddScoped<IDashboardRepository, EfDashboardRepository>();
         services.AddScoped<ILeadsRepository, EfLeadsRepository>();
+        services.AddScoped<ILeadEventsRepository, EfLeadEventsRepository>();
         services.AddScoped<IProjectRequestContactLinker, ProjectRequestContactLinker>();
         var supabase = new SupabaseStorageOptions(
             configuration["Supabase:Url"] ?? string.Empty,
